@@ -93,7 +93,7 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({
                 <text x="50" y="64" textAnchor="middle" fill="currentColor" fontSize="22" fontFamily="Cinzel, serif" fontWeight="900">BIS</text>
               </svg>
               <span className="font-cinzel text-xs font-black tracking-wider text-[#3C0015]">
-                {product.purity.includes('22K') ? '916' : product.purity.includes('24K') ? '999' : product.purity.includes('18K') ? '750' : '925'}
+                {(product.purity || '').includes('22K') ? '916' : (product.purity || '').includes('24K') ? '999' : (product.purity || '').includes('18K') ? '750' : '925'}
               </span>
             </div>
 
@@ -215,9 +215,11 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({
           </div>
 
           {/* Editorial Description */}
-          <div className="font-marathi-serif text-sm text-[#29231F] leading-relaxed">
-            {isMr ? product.marathiDescription : product.description}
-          </div>
+          {(isMr ? product.marathiDescription : product.description)?.trim() && (
+            <div className="font-marathi-serif text-sm text-[#29231F] leading-relaxed">
+              {isMr ? product.marathiDescription : product.description}
+            </div>
+          )}
 
           {/* PRIMARY ACTION: WhatsApp Enquiry Button */}
           <div className="space-y-3 pt-2">
@@ -283,7 +285,7 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({
                 <span className="font-medium text-[#29231F]">BIS Hallmarked (Govt. Certified)</span>
               </div>
 
-              {product.specifications.map((spec, i) => (
+              {(product.specifications || []).map((spec, i) => (
                 <div key={i} className="py-2.5 px-4 flex justify-between">
                   <span className="text-[#766A61]">{isMr ? spec.marathiLabel : spec.label}</span>
                   <span className="font-medium text-[#29231F]">{spec.value}</span>

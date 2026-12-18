@@ -45,6 +45,7 @@ import {
 } from '../../services/firestoreDataService';
 import { uploadImageToStorage } from '../../services/storageService';
 import { PRODUCTS, CATEGORIES } from '../../data/jewelleryData';
+import { doesProductMatchCategory } from '../../utils/categoryMatcher';
 import { DEFAULT_HERO_SLIDES, DEFAULT_TESTIMONIALS, DEFAULT_RATES } from '../../data/initialData';
 import { BrandLogo } from '../BrandLogo';
 import { AdminProductModal } from './AdminProductModal';
@@ -121,7 +122,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       prod.sku.toLowerCase().includes(productSearch.toLowerCase()) ||
       prod.category.toLowerCase().includes(productSearch.toLowerCase());
 
-    const matchesCategory = categoryFilter === 'all' || prod.category === categoryFilter;
+    const matchesCategory =
+      categoryFilter === 'all' ||
+      doesProductMatchCategory(
+        prod,
+        categoryFilter,
+        categories.find((c) => c.slug === categoryFilter || c.id === categoryFilter)
+      );
     const matchesStock =
       stockFilter === 'all' ||
       (stockFilter === 'in_stock' && (prod.inStock ?? true)) ||
@@ -773,7 +780,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 >
                   <option value="all">सर्व वर्ग (All Categories)</option>
                   {categories.map((c) => (
-                    <option key={c.slug} value={c.slug}>
+                    <option key={c.id || c.slug} value={c.slug}>
                       {c.marathiName} ({c.name})
                     </option>
                   ))}
@@ -957,7 +964,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             {/* Categories Grid with Subcategories */}
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
               {categories.map((cat) => {
-                const count = products.filter((p) => p.category === cat.slug).length;
+                const count = products.filter((p) => doesProductMatchCategory(p, cat.slug, cat)).length;
                 const subs = cat.subcategories || [];
 
                 return (

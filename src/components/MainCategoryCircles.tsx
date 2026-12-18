@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight, ArrowRight, Heart, MessageCircle, ShieldChec
 import { Language, Product, CategoryItem } from '../types';
 import { PRODUCTS } from '../data/jewelleryData';
 import { BRAND_CONFIG } from '../config';
+import { doesProductMatchCategory, doesProductMatchSubcategory } from '../utils/categoryMatcher';
 
 export interface SubCategoryItem {
   id: string;
@@ -157,7 +158,7 @@ export const MainCategoryCircles: React.FC<MainCategoryCirclesProps> = ({
         }));
 
         return {
-          id: cat.slug || cat.id,
+          id: cat.id || cat.slug,
           slug: cat.slug || cat.id,
           marathiName: cat.marathiName,
           name: cat.name,
@@ -174,9 +175,7 @@ export const MainCategoryCircles: React.FC<MainCategoryCirclesProps> = ({
     mergedCategories[0] || MAIN_CATEGORIES[0]
   );
   const [hoveredCatId, setHoveredCatId] = useState<string | null>(null);
-  const [selectedSubCategory, setSelectedSubCategory] = useState<string>(
-    mergedCategories[0]?.subcategories[0]?.slug || 'necklaces'
-  );
+  const [selectedSubCategory, setSelectedSubCategory] = useState<string>('all');
 
   // Keep active category synced if categories list changes from Firestore
   React.useEffect(() => {
@@ -215,7 +214,7 @@ export const MainCategoryCircles: React.FC<MainCategoryCirclesProps> = ({
   }, []);
 
   // Category section background tonal transition: Warm Ivory → Champagne Gold
-  const currentAccentCatId = hoveredCatId || activeMainCat.id;
+  const currentAccentCatId = hoveredCatId || activeMainCat.slug || activeMainCat.id;
   const getDynamicBackgroundClass = (catId: string) => {
     switch (catId) {
       case 'necklaces':
@@ -248,69 +247,25 @@ export const MainCategoryCircles: React.FC<MainCategoryCirclesProps> = ({
     }
   };
 
-  // Select main category and reset subcategory to its first item
+  // Select main category and show all products in that category by default
   const handleSelectMainCategory = (cat: MainCategory) => {
     setActiveMainCat(cat);
-    if (cat.subcategories && cat.subcategories.length > 0) {
-      setSelectedSubCategory(cat.subcategories[0].slug);
-    } else {
-      setSelectedSubCategory('all');
-    }
+    setSelectedSubCategory('all');
   };
 
   // Filter products by active category & selected subcategory
   const filteredProducts = useMemo(() => {
+    const activeSubObj = activeMainCat.subcategories.find(
+      (s) => s.slug === selectedSubCategory
+    );
+
     return products.filter((p) => {
-      // Main category filter
-      if (activeMainCat.id === 'necklaces') {
-        const isNecklace =
-          p.category.toLowerCase().includes('necklace') ||
-          p.category.toLowerCase().includes('haar') ||
-          p.subcategory.toLowerCase().includes('thushi') ||
-          p.subcategory.toLowerCase().includes('saaj') ||
-          p.subcategory.toLowerCase().includes('choker');
-        if (!isNecklace) return false;
-      } else if (activeMainCat.id === 'mangalsutra') {
-        if (!p.category.toLowerCase().includes('mangalsutra')) return false;
-      } else if (activeMainCat.id === 'earrings') {
-        const isEarring =
-          p.category.toLowerCase().includes('earring') ||
-          p.subcategory.toLowerCase().includes('jhumka') ||
-          p.subcategory.toLowerCase().includes('bugadi') ||
-          p.subcategory.toLowerCase().includes('top') ||
-          p.subcategory.toLowerCase().includes('kudya');
-        if (!isEarring) return false;
-      } else if (activeMainCat.id === 'bangles') {
-        const isBangle =
-          p.category.toLowerCase().includes('bangle') ||
-          p.subcategory.toLowerCase().includes('tode') ||
-          p.subcategory.toLowerCase().includes('patlya') ||
-          p.subcategory.toLowerCase().includes('pichhodi') ||
-          p.subcategory.toLowerCase().includes('kada');
-        if (!isBangle) return false;
-      } else if (activeMainCat.id === 'rings') {
-        if (!p.category.toLowerCase().includes('ring')) return false;
-      } else if (activeMainCat.id === 'nath') {
-        const isNath =
-          p.category.toLowerCase().includes('nath') ||
-          p.subcategory.toLowerCase().includes('nath');
-        if (!isNath) return false;
-      } else if (activeMainCat.id === 'silver') {
-        if (p.metal !== 'Silver') return false;
+      if (!doesProductMatchCategory(p, activeMainCat.slug, activeMainCat)) {
+        return false;
       }
-
-      // Subcategory filter
-      if (selectedSubCategory !== 'all') {
-        const query = selectedSubCategory.toLowerCase();
-        const matchesSub =
-          p.subcategory.toLowerCase().includes(query) ||
-          p.category.toLowerCase().includes(query) ||
-          (p.marathiSubcategory && p.marathiSubcategory.toLowerCase().includes(query)) ||
-          p.name.toLowerCase().includes(query) ||
-          (p.marathiName && p.marathiName.toLowerCase().includes(query));
-        if (!matchesSub) return false;
+      if (!doesProductMatchSubcategory(p, selectedSubCategory, activeSubObj)) {
+        return false;
       }
-
       return true;
     });
   }, [products, activeMainCat, selectedSubCategory]);
@@ -480,6 +435,17 @@ export const MainCategoryCircles: React.FC<MainCategoryCirclesProps> = ({
 
         {/* Subcategory Pills */}
         <div className="relative z-10 flex flex-wrap gap-2 sm:gap-2.5 mb-6 sm:mb-8">
+          <button
+            onClick={() => setSelectedSubCategory('all')}
+            className={`px-3 sm:px-4 py-1.5 sm:py-2 rounded-full text-xs font-marathi-serif font-semibold transition-all duration-300 shadow-xs cursor-pointer ${
+              selectedSubCategory === 'all'
+                ? 'bg-gradient-to-r from-[#D7B95F] via-[#E5CCA0] to-[#D7B95F] text-[#3C0015] font-bold shadow-md border border-[#D7B95F] scale-[1.02]'
+                : 'bg-[#22000B]/85 text-[#FAF8F4] hover:bg-[#3C0015] hover:text-[#E5CCA0] border border-[#D7B95F]/35'
+            }`}
+          >
+            {isMr ? 'सर्व' : 'All'}
+          </button>
+
           {activeMainCat.subcategories.map((sub) => {
             const isSubSelected = selectedSubCategory === sub.slug;
 
@@ -524,14 +490,10 @@ export const MainCategoryCircles: React.FC<MainCategoryCirclesProps> = ({
                 {isMr ? 'या प्रकारात नवीन दागिने लवकरच उपलब्ध होत आहेत.' : 'New designs arriving soon in this collection.'}
               </p>
               <button
-                onClick={() => {
-                  if (activeMainCat.subcategories.length > 0) {
-                    setSelectedSubCategory(activeMainCat.subcategories[0].slug);
-                  }
-                }}
+                onClick={() => setSelectedSubCategory('all')}
                 className="mt-3 text-xs font-bold text-[#D7B95F] hover:text-[#FAF8F4] underline font-marathi-serif transition-colors cursor-pointer"
               >
-                {isMr ? 'इतर प्रकार पहा' : 'View Other Styles'}
+                {isMr ? 'सर्व दागिने पहा' : 'View All in Category'}
               </button>
             </div>
           ) : (
@@ -556,7 +518,7 @@ export const MainCategoryCircles: React.FC<MainCategoryCirclesProps> = ({
                     {/* Consistent 4:5 Portrait Image Ratio */}
                     <div className="relative aspect-[4/5] w-full overflow-hidden bg-white flex items-center justify-center border-b border-[#D7B95F]/20">
                       <img
-                        src={p.images[0]}
+                        src={p.images?.[0] || (p as any).image || ''}
                         alt={p.marathiName}
                         loading="lazy"
                         className="w-full h-full object-cover object-center transform transition-transform duration-700 ease-out group-hover:scale-105"
@@ -590,7 +552,7 @@ export const MainCategoryCircles: React.FC<MainCategoryCirclesProps> = ({
                           <polygon points="12,6 19,19 5,19" fill="#3C0015" />
                         </svg>
                         <span className="font-cinzel text-[9px] font-bold text-[#3C0015] tracking-tight">
-                          {p.purity.includes('22K') ? 'BIS 916' : p.purity.includes('24K') ? 'BIS 999' : p.metal === 'Diamond' ? 'IGI CERT' : 'BIS 925'}
+                          {(p.purity || '').includes('22K') ? 'BIS 916' : (p.purity || '').includes('24K') ? 'BIS 999' : p.metal === 'Diamond' ? 'IGI CERT' : 'BIS 925'}
                         </span>
                       </div>
                     </div>

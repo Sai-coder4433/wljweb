@@ -429,6 +429,7 @@ export default function App() {
           <div className="animate-in fade-in duration-300">
             <CatalogueView
               products={realtimeProducts}
+              categories={realtimeCategories}
               currentLang={currentLang}
               wishlistIds={wishlistIds}
               initialCategory={catalogueInitialCategory}

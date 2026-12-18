@@ -1,11 +1,13 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { ArrowLeft, ArrowUpDown } from 'lucide-react';
 import { ProductCard } from './ProductCard';
-import { Product, Language } from '../types';
-import { MAIN_CATEGORIES } from './MainCategoryCircles';
+import { Product, Language, CategoryItem } from '../types';
+import { MAIN_CATEGORIES, MainCategory } from './MainCategoryCircles';
+import { doesProductMatchCategory, doesProductMatchSubcategory } from '../utils/categoryMatcher';
 
 interface CatalogueViewProps {
   products: Product[];
+  categories?: CategoryItem[];
   currentLang: Language;
   wishlistIds: string[];
   initialCategory?: string;
@@ -16,6 +18,7 @@ interface CatalogueViewProps {
 
 export const CatalogueView: React.FC<CatalogueViewProps> = ({
   products,
+  categories,
   currentLang,
   wishlistIds,
   initialCategory = 'all',
@@ -36,14 +39,46 @@ export const CatalogueView: React.FC<CatalogueViewProps> = ({
     setSelectedSubCatSlug('all');
   }, [initialCategory]);
 
+  // Merge dynamic Firestore categories with built-in defaults
+  const displayCategories: MainCategory[] = useMemo(() => {
+    if (categories && categories.length > 0) {
+      return categories.map((cat) => {
+        const defaultMatch = MAIN_CATEGORIES.find(
+          (m) => m.slug === cat.slug || m.id === cat.id
+        );
+        const subs = (cat.subcategories || []).map((s) => ({
+          id: s.id,
+          marathiName: s.marathiName,
+          name: s.name,
+          image: s.image || defaultMatch?.image || '',
+          slug: s.slug,
+        }));
+        return {
+          id: cat.id || cat.slug,
+          slug: cat.slug || cat.id,
+          marathiName: cat.marathiName,
+          name: cat.name,
+          bgToken: defaultMatch?.bgToken || 'bg-[#FAF8F4] border-[#D7B95F]/40',
+          image: cat.image || defaultMatch?.image || '',
+          subcategories: subs.length > 0 ? subs : (defaultMatch?.subcategories || []),
+        };
+      });
+    }
+    return MAIN_CATEGORIES;
+  }, [categories]);
+
   // Find the active main category object if any
-  const currentMainCat = MAIN_CATEGORIES.find((c) => c.slug === selectedMainCatSlug);
+  const currentMainCat = displayCategories.find(
+    (c) => c.slug === selectedMainCatSlug || c.id === selectedMainCatSlug
+  );
 
   // Available subcategories to show
   const subcategoriesToShow = currentMainCat ? currentMainCat.subcategories : [];
 
   // Filtered products list
   const filteredProducts = useMemo(() => {
+    const activeSubObj = subcategoriesToShow.find((s) => s.slug === selectedSubCatSlug);
+
     return products.filter((p) => {
       // Purity filter
       if (selectedPurity !== 'all') {
@@ -52,60 +87,14 @@ export const CatalogueView: React.FC<CatalogueViewProps> = ({
         }
       }
 
-      // If a specific subcategory is selected
-      if (selectedSubCatSlug !== 'all') {
-        const query = selectedSubCatSlug.toLowerCase();
-        const matchSub = 
-          p.subcategory.toLowerCase().includes(query) ||
-          (p.marathiSubcategory && p.marathiSubcategory.toLowerCase().includes(query)) ||
-          p.category.toLowerCase().includes(query) ||
-          p.name.toLowerCase().includes(query) ||
-          (p.marathiName && p.marathiName.toLowerCase().includes(query));
-        if (!matchSub) return false;
+      // Subcategory filter
+      if (!doesProductMatchSubcategory(p, selectedSubCatSlug, activeSubObj)) {
+        return false;
       }
 
-      // If main category is not 'all'
-      if (selectedMainCatSlug !== 'all') {
-        if (selectedMainCatSlug === 'gold' && p.metal !== 'Gold') return false;
-        if (selectedMainCatSlug === 'diamond') {
-          const isDiamond =
-            p.metal === 'Diamond' ||
-            p.category.toLowerCase().includes('diamond') ||
-            p.subcategory.toLowerCase().includes('diamond') ||
-            p.name.toLowerCase().includes('diamond') ||
-            (p.marathiName && p.marathiName.includes('हिऱ्यां'));
-          if (!isDiamond) return false;
-        }
-        if (selectedMainCatSlug === 'silver' && p.metal !== 'Silver') return false;
-        if (selectedMainCatSlug === 'mangalsutra' && !p.category.toLowerCase().includes('mangalsutra')) return false;
-        if (selectedMainCatSlug === 'necklaces') {
-          const isNecklace =
-            p.category.toLowerCase().includes('necklace') ||
-            p.category.toLowerCase().includes('haar') ||
-            p.subcategory.toLowerCase().includes('thushi') ||
-            p.subcategory.toLowerCase().includes('saaj') ||
-            p.subcategory.toLowerCase().includes('choker');
-          if (!isNecklace) return false;
-        }
-        if (selectedMainCatSlug === 'earrings') {
-          const isEarring =
-            p.category.toLowerCase().includes('earring') ||
-            p.subcategory.toLowerCase().includes('jhumka') ||
-            p.subcategory.toLowerCase().includes('bugadi') ||
-            p.subcategory.toLowerCase().includes('top');
-          if (!isEarring) return false;
-        }
-        if (selectedMainCatSlug === 'bangles') {
-          const isBangle =
-            p.category.toLowerCase().includes('bangle') ||
-            p.subcategory.toLowerCase().includes('patlya') ||
-            p.subcategory.toLowerCase().includes('tode') ||
-            p.subcategory.toLowerCase().includes('pichhodi') ||
-            p.subcategory.toLowerCase().includes('kada');
-          if (!isBangle) return false;
-        }
-        if (selectedMainCatSlug === 'rings' && !p.category.toLowerCase().includes('ring')) return false;
-        if (selectedMainCatSlug === 'nath' && !p.category.toLowerCase().includes('nath') && !p.subcategory.toLowerCase().includes('nath')) return false;
+      // Main category filter
+      if (!doesProductMatchCategory(p, selectedMainCatSlug, currentMainCat)) {
+        return false;
       }
 
       return true;
@@ -116,7 +105,7 @@ export const CatalogueView: React.FC<CatalogueViewProps> = ({
       if (sortBy === 'weight-desc') return weightB - weightA;
       return 0; // 'popular' preserves curated default order
     });
-  }, [products, selectedMainCatSlug, selectedSubCatSlug, selectedPurity, sortBy]);
+  }, [products, selectedMainCatSlug, selectedSubCatSlug, selectedPurity, sortBy, currentMainCat, subcategoriesToShow]);
 
   const pageTitle = currentMainCat 
     ? (isMr ? currentMainCat.marathiName : currentMainCat.name)
@@ -220,7 +209,7 @@ export const CatalogueView: React.FC<CatalogueViewProps> = ({
           {isMr ? 'सर्व दागिने' : 'All Jewellery'}
         </button>
 
-        {MAIN_CATEGORIES.map((cat) => (
+        {displayCategories.map((cat) => (
           <button
             key={cat.id}
             onClick={() => {
@@ -267,11 +256,17 @@ export const CatalogueView: React.FC<CatalogueViewProps> = ({
                   }`}
                 >
                   <div className="w-10 h-10 rounded-lg overflow-hidden flex-shrink-0 bg-[#F3F0EA]">
-                    <img
-                      src={sub.image}
-                      alt={sub.marathiName}
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform"
-                    />
+                    {sub.image ? (
+                      <img
+                        src={sub.image}
+                        alt={sub.marathiName}
+                        className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                      />
+                    ) : (
+                      <div className="w-full h-full flex items-center justify-center text-[10px] font-bold text-[#3C0015]">
+                        {(sub.marathiName || sub.name || '').slice(0, 2)}
+                      </div>
+                    )}
                   </div>
                   <span className="font-marathi-serif text-xs font-semibold truncate">
                     {isMr ? sub.marathiName : sub.name}

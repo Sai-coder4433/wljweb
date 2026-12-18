@@ -22,9 +22,9 @@ export const ProductCard: React.FC<ProductCardProps> = ({
   const [isHovered, setIsHovered] = useState(false);
   const isMr = currentLang === 'mr';
 
-  const primaryImage = product.images[0];
-  const secondaryImage = product.images[1] || product.images[0];
-  const hasMultipleImages = product.images.length > 1;
+  const primaryImage = product.images?.[0] || (product as any).image || '';
+  const secondaryImage = product.images?.[1] || primaryImage;
+  const hasMultipleImages = (product.images?.length || 0) > 1;
 
   // Build WhatsApp pre-filled enquiry URL
   const whatsappMessage = encodeURIComponent(
@@ -86,7 +86,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
               <text x="50" y="64" textAnchor="middle" fill="currentColor" fontSize="22" fontFamily="Cinzel, serif" fontWeight="900">BIS</text>
             </svg>
             <span className="font-cinzel text-[9.5px] font-black tracking-wider text-[#3C0015]">
-              {product.purity.includes('22K') ? '916' : product.purity.includes('24K') ? '999' : product.purity.includes('18K') ? '750' : '925'}
+              {(product.purity || '').includes('22K') ? '916' : (product.purity || '').includes('24K') ? '999' : (product.purity || '').includes('18K') ? '750' : '925'}
             </span>
           </div>
 

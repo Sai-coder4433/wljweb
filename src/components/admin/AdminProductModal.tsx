@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { X, Save, Sparkles, Check, AlertCircle } from 'lucide-react';
 import { Product, CategoryItem } from '../../types';
 import { GalleryImagePicker } from './GalleryImagePicker';
@@ -35,27 +35,46 @@ export const AdminProductModal: React.FC<AdminProductModalProps> = ({
   onSave,
   onOpenAddCategory,
 }) => {
-  if (!isOpen) return null;
-
-  const isEditing = !!product;
-
   // Use dynamic categories if available
-  const categoryOptions = (categories && categories.length > 0)
-    ? categories.map((c) => ({ slug: c.slug, name: c.name, mr: c.marathiName }))
-    : DEFAULT_CATEGORY_OPTIONS;
+  const categoryOptions = useMemo(() => {
+    if (categories && categories.length > 0) {
+      return categories.map((c) => ({
+        id: c.id || c.slug,
+        slug: c.slug || c.id,
+        name: c.name,
+        mr: c.marathiName,
+      }));
+    }
+    return DEFAULT_CATEGORY_OPTIONS.map((c) => ({ ...c, id: c.slug }));
+  }, [categories]);
 
+  const buildInitialFormData = (): Partial<Product> => {
+    if (product) {
+      const matchedCat = categoryOptions.find(
+        (c) =>
+          c.slug.toLowerCase() === (product.category || '').toLowerCase() ||
+          c.name.toLowerCase() === (product.category || '').toLowerCase() ||
+          c.id.toLowerCase() === (product.category || '').toLowerCase()
+      );
+      return {
+        ...product,
+        category: matchedCat ? matchedCat.slug : product.category,
+        marathiCategory: matchedCat ? matchedCat.mr : product.marathiCategory,
+      };
+    }
 
-  const [formData, setFormData] = useState<Partial<Product>>(() => {
-    if (product) return { ...product };
+    const defaultCat =
+      categoryOptions.find((c) => c.slug === 'gold') || categoryOptions[0];
+
     return {
       id: `prod-${Date.now()}`,
       name: '',
       marathiName: '',
       sku: `WLJ-${Math.floor(1000 + Math.random() * 9000)}`,
-      category: 'gold',
-      marathiCategory: 'सोन्याचे दागिने',
-      subcategory: 'Necklace',
-      marathiSubcategory: 'हार',
+      category: defaultCat?.slug || 'gold',
+      marathiCategory: defaultCat?.mr || 'सोन्याचे दागिने',
+      subcategory: '',
+      marathiSubcategory: '',
       collection: 'Royal Heritage',
       marathiCollection: 'शाही वारसा संग्रह',
       metal: 'Gold',
@@ -65,8 +84,8 @@ export const AdminProductModal: React.FC<AdminProductModalProps> = ({
       images: [
         'https://images.unsplash.com/photo-1601121141461-9d6647bca1ed?q=80&w=1200&auto=format&fit=crop',
       ],
-      description: 'Handcrafted royal gold jewellery with certified hallmark purity.',
-      marathiDescription: 'अस्सल २२ कॅरेट शुद्ध हॉलमार्क सोन्यामध्ये घडवलेले पारंपारिक राजेशाही दागिने.',
+      description: '',
+      marathiDescription: '',
       inStock: true,
       stockCount: 5,
       featured: true,
@@ -80,10 +99,22 @@ export const AdminProductModal: React.FC<AdminProductModalProps> = ({
         { label: 'Crafting Pedhi', marathiLabel: 'दालन पेढी', value: 'Chakan Showrooms' },
       ],
     };
-  });
+  };
 
+  const [formData, setFormData] = useState<Partial<Product>>(buildInitialFormData);
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+
+  useEffect(() => {
+    if (isOpen) {
+      setFormData(buildInitialFormData());
+      setErrorMsg('');
+    }
+  }, [product, isOpen]);
+
+  if (!isOpen) return null;
+
+  const isEditing = !!product;
 
   const handleCategorySelect = (e: React.ChangeEvent<HTMLSelectElement>) => {
     const selected = categoryOptions.find((c) => c.slug === e.target.value);
@@ -247,7 +278,7 @@ export const AdminProductModal: React.FC<AdminProductModalProps> = ({
                   className="w-full px-3 py-2 text-sm bg-[#FAF8F5] border border-[#D5C9B8] rounded-lg focus:outline-none focus:border-[#8B2131]"
                 >
                   {categoryOptions.map((cat) => (
-                    <option key={cat.slug} value={cat.slug}>
+                    <option key={cat.id || cat.slug} value={cat.slug}>
                       {cat.mr} ({cat.name})
                     </option>
                   ))}
@@ -274,7 +305,7 @@ export const AdminProductModal: React.FC<AdminProductModalProps> = ({
 
                 {/* Available Subcategories chips for selected Category */}
                 {(() => {
-                  const currentCategoryObj = categories.find(
+                  const currentCategoryObj = (categories || []).find(
                     (c) => c.slug === formData.category || c.id === formData.category
                   );
                   const currentSubcategories = currentCategoryObj?.subcategories || [];
@@ -400,43 +431,10 @@ export const AdminProductModal: React.FC<AdminProductModalProps> = ({
             </div>
           </div>
 
-          {/* Section 4: Descriptions */}
-          <div className="bg-white p-5 rounded-xl border border-[#E5DFD5] shadow-sm space-y-4">
-            <h4 className="text-xs font-serif tracking-wider uppercase text-[#8B2131] font-bold border-b pb-2 border-[#E5DFD5]">
-              ३. दागिन्याचे वर्णन (Descriptions)
-            </h4>
-
-            <div>
-              <label className="block text-xs font-medium text-[#5A4D41] mb-1">
-                वर्णन (मराठी)
-              </label>
-              <textarea
-                rows={2}
-                value={formData.marathiDescription || ''}
-                onChange={(e) => setFormData({ ...formData, marathiDescription: e.target.value })}
-                placeholder="दागिन्याची कारागिरी, पारंपरिक महत्त्व आणि वैशिष्ट्ये..."
-                className="w-full px-3 py-2 text-sm bg-[#FAF8F5] border border-[#D5C9B8] rounded-lg focus:outline-none focus:border-[#8B2131]"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-medium text-[#5A4D41] mb-1">
-                Description (English)
-              </label>
-              <textarea
-                rows={2}
-                value={formData.description || ''}
-                onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                placeholder="Product description, craftsmanship notes..."
-                className="w-full px-3 py-2 text-sm bg-[#FAF8F5] border border-[#D5C9B8] rounded-lg focus:outline-none focus:border-[#8B2131]"
-              />
-            </div>
-          </div>
-
-          {/* Section 5: Badges and Stock */}
+          {/* Section 3: Badges and Stock */}
           <div className="bg-white p-5 rounded-xl border border-[#E5DFD5] shadow-sm space-y-3">
             <h4 className="text-xs font-serif tracking-wider uppercase text-[#8B2131] font-bold border-b pb-2 border-[#E5DFD5]">
-              ४. लेबल्स आणि स्टॉक स्थिती (Badges & Stock Status)
+              ३. लेबल्स आणि स्टॉक स्थिती (Badges & Stock Status)
             </h4>
 
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3 pt-1">

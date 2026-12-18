@@ -79,9 +79,11 @@ export const QuickViewModal: React.FC<QuickViewModalProps> = ({
                 </span>
               </div>
 
-              <p className="text-xs text-[#766A61] line-clamp-3 leading-relaxed mb-4">
-                {isMr ? product.marathiDescription : product.description}
-              </p>
+              {(isMr ? product.marathiDescription : product.description)?.trim() && (
+                <p className="text-xs text-[#766A61] line-clamp-3 leading-relaxed mb-4">
+                  {isMr ? product.marathiDescription : product.description}
+                </p>
+              )}
 
               <div className="space-y-1.5 text-[11px] text-[#766A61] pb-3 border-b border-[#D7B95F]/20">
                 <div>• १००% बीआयएस (BIS 916) सरकारी हॉलमार्क</div>
