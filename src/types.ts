@@ -17,6 +17,7 @@ export interface CategoryItem {
   itemCount?: number;
   metalType?: string;
   featured?: boolean;
+  order?: number;
   subcategories?: SubcategoryItem[];
 }
 
@@ -102,6 +103,7 @@ export interface Product {
   occasion?: string[];
   marathiOccasion?: string[];
   tags?: string[];
+  order?: number;
   specifications: {
     label: string;
     marathiLabel: string;

@@ -18,6 +18,33 @@ const HERO_COLLECTION = 'hero_slides';
 const TESTIMONIALS_COLLECTION = 'testimonials';
 const SETTINGS_COLLECTION = 'settings';
 
+/**
+ * Sorts items by numeric `order` ascending, placing unordered items after ordered ones consistently.
+ */
+function sortByOrder<T extends { id?: string | number; order?: number }>(items: T[]): T[] {
+  return items.sort((a, b) => {
+    const oa = typeof a.order === 'number' ? a.order : Number.MAX_SAFE_INTEGER;
+    const ob = typeof b.order === 'number' ? b.order : Number.MAX_SAFE_INTEGER;
+    if (oa !== ob) return oa - ob;
+    return String(a.id || '').localeCompare(String(b.id || ''));
+  });
+}
+
+/**
+ * Persists sequential `order` (1..N) across a collection in a single atomic batch.
+ */
+async function saveOrderBatch<T extends { id: string }>(
+  collectionName: string,
+  orderedItems: T[]
+): Promise<void> {
+  const batch = writeBatch(db);
+  orderedItems.forEach((item, index) => {
+    const docRef = doc(db, collectionName, item.id);
+    batch.set(docRef, { ...item, id: item.id, order: index + 1 }, { merge: true });
+  });
+  await batch.commit();
+}
+
 /* =========================================================================
    CATEGORIES
 ========================================================================= */
@@ -38,7 +65,7 @@ export function subscribeCategories(
           id: docSnap.id,
         });
       });
-      onUpdate(items);
+      onUpdate(sortByOrder(items));
     },
     (err) => {
       console.warn('Firestore Categories subscription error:', err);
@@ -53,6 +80,10 @@ export async function saveCategory(category: CategoryItem): Promise<void> {
   await setDoc(docRef, { ...category, id }, { merge: true });
 }
 
+export async function updateCategoriesOrder(orderedCategories: CategoryItem[]): Promise<void> {
+  await saveOrderBatch(CATEGORIES_COLLECTION, orderedCategories);
+}
+
 export async function deleteCategory(categoryId: string): Promise<void> {
   const docRef = doc(db, CATEGORIES_COLLECTION, categoryId);
   await deleteDoc(docRef);
@@ -61,9 +92,10 @@ export async function deleteCategory(categoryId: string): Promise<void> {
 export async function seedCategoriesBatch(initialCategories: CategoryItem[]): Promise<number> {
   const batch = writeBatch(db);
   let count = 0;
-  for (const cat of initialCategories) {
+  for (let i = 0; i < initialCategories.length; i++) {
+    const cat = initialCategories[i];
     const docRef = doc(db, CATEGORIES_COLLECTION, cat.id);
-    batch.set(docRef, cat, { merge: true });
+    batch.set(docRef, { ...cat, order: cat.order ?? i + 1 }, { merge: true });
     count++;
   }
   await batch.commit();
@@ -91,7 +123,7 @@ export function subscribeProducts(
           id: docSnap.id,
         });
       });
-      onUpdate(items);
+      onUpdate(sortByOrder(items));
     },
     (err) => {
       console.warn('Firestore Products subscription error:', err);
@@ -107,6 +139,10 @@ export async function saveProduct(product: Product): Promise<void> {
   await setDoc(docRef, { ...product, id }, { merge: true });
 }
 
+export async function updateProductsOrder(orderedProducts: Product[]): Promise<void> {
+  await saveOrderBatch(PRODUCTS_COLLECTION, orderedProducts);
+}
+
 export async function deleteProduct(productId: string): Promise<void> {
   const docRef = doc(db, PRODUCTS_COLLECTION, productId);
   await deleteDoc(docRef);
@@ -115,9 +151,10 @@ export async function deleteProduct(productId: string): Promise<void> {
 export async function seedProductsBatch(initialProducts: Product[]): Promise<number> {
   const batch = writeBatch(db);
   let count = 0;
-  for (const item of initialProducts) {
+  for (let i = 0; i < initialProducts.length; i++) {
+    const item = initialProducts[i];
     const docRef = doc(db, PRODUCTS_COLLECTION, item.id);
-    batch.set(docRef, item, { merge: true });
+    batch.set(docRef, { ...item, order: item.order ?? i + 1 }, { merge: true });
     count++;
   }
   await batch.commit();

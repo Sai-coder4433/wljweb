@@ -26,12 +26,16 @@ import {
   Settings,
   Camera,
   UploadCloud,
+  ArrowUp,
+  ArrowDown,
 } from 'lucide-react';
 import { Product, HeroSlide, Testimonial, DailyRates, CategoryItem, Language } from '../../types';
 import {
   saveProduct,
+  updateProductsOrder,
   deleteProduct,
   saveCategory,
+  updateCategoriesOrder,
   deleteCategory,
   saveHeroSlide,
   deleteHeroSlide,
@@ -108,6 +112,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   // Action toast message
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [isSeeding, setIsSeeding] = useState(false);
+  const [isReordering, setIsReordering] = useState(false);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -137,9 +142,70 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     return matchesSearch && matchesCategory && matchesStock;
   });
 
+  // Generic sequence swap helper for Products and Categories
+  const swapOrderInList = async <T extends { id: string; order?: number }>(
+    fullList: T[],
+    firstItem: T,
+    secondItem: T,
+    persistOrder: (ordered: T[]) => Promise<void>,
+    toastLabel: string
+  ) => {
+    if (isReordering) return;
+    const posA = fullList.findIndex((x) => x.id === firstItem.id);
+    const posB = fullList.findIndex((x) => x.id === secondItem.id);
+    if (posA === -1 || posB === -1) return;
+
+    const updated = [...fullList];
+    [updated[posA], updated[posB]] = [updated[posB], updated[posA]];
+    const normalized = updated.map((item, idx) => ({ ...item, order: idx + 1 }));
+
+    try {
+      setIsReordering(true);
+      await persistOrder(normalized);
+      showToast(toastLabel);
+    } catch (err: any) {
+      console.error(err);
+      showToast('क्रम बदलताना त्रुटी: ' + (err.message || 'त्रुटी'));
+    } finally {
+      setIsReordering(false);
+    }
+  };
+
+  const handleMoveProduct = async (filteredIdx: number, direction: 'up' | 'down') => {
+    const targetIdx = direction === 'up' ? filteredIdx - 1 : filteredIdx + 1;
+    if (targetIdx < 0 || targetIdx >= filteredProducts.length) return;
+    const currentItem = filteredProducts[filteredIdx];
+    const swapWithItem = filteredProducts[targetIdx];
+    await swapOrderInList(
+      products,
+      currentItem,
+      swapWithItem,
+      updateProductsOrder,
+      `क्रम बदलला: ${currentItem.marathiName}`
+    );
+  };
+
+  const handleMoveCategory = async (idx: number, direction: 'up' | 'down') => {
+    const targetIdx = direction === 'up' ? idx - 1 : idx + 1;
+    if (targetIdx < 0 || targetIdx >= categories.length) return;
+    const currentCat = categories[idx];
+    const swapWithCat = categories[targetIdx];
+    await swapOrderInList(
+      categories,
+      currentCat,
+      swapWithCat,
+      updateCategoriesOrder,
+      `कॅटेगरी क्रम बदलला: ${currentCat.marathiName}`
+    );
+  };
+
   // Product CRUD
   const handleSaveProduct = async (product: Product) => {
-    await saveProduct(product);
+    const nextOrder =
+      typeof product.order === 'number'
+        ? product.order
+        : products.reduce((max, p, i) => Math.max(max, Number(p.order ?? i + 1)), 0) + 1;
+    await saveProduct({ ...product, order: nextOrder });
 
     // Auto-sync subcategory to category in Firestore if not already present
     const subName = (product.marathiSubcategory || product.subcategory || '').trim();
@@ -247,7 +313,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
   // Category CRUD
   const handleSaveCategory = async (cat: CategoryItem) => {
-    await saveCategory(cat);
+    const nextOrder =
+      typeof cat.order === 'number'
+        ? cat.order
+        : categories.reduce((max, c, i) => Math.max(max, Number(c.order ?? i + 1)), 0) + 1;
+    await saveCategory({ ...cat, order: nextOrder });
     showToast(`कॅटेगरी सेव्ह झाली: ${cat.marathiName}`);
   };
 
@@ -804,6 +874,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 <table className="w-full text-left text-xs">
                   <thead className="bg-[#FAF8F5] border-b border-[#D5C9B8] text-[#5A4D41] uppercase tracking-wider font-serif">
                     <tr>
+                      <th className="px-3 py-3 text-center w-20">क्रम</th>
                       <th className="px-4 py-3">फोटो</th>
                       <th className="px-4 py-3">दागिन्याचे नाव (मराठी व इंग्रजी)</th>
                       <th className="px-4 py-3">SKU / प्रकार</th>
@@ -813,8 +884,33 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#E5DFD5]">
-                    {filteredProducts.map((p) => (
+                    {filteredProducts.map((p, idx) => (
                       <tr key={p.id} className="hover:bg-[#FAF8F5]/60 transition-colors">
+                        <td className="px-3 py-2.5 text-center">
+                          <div className="inline-flex flex-col items-center gap-0.5">
+                            <button
+                              type="button"
+                              onClick={() => handleMoveProduct(idx, 'up')}
+                              disabled={idx === 0 || isReordering}
+                              title="वर न्या (Move Up)"
+                              className="p-1 rounded border border-[#D5C9B8] bg-[#FAF8F5] hover:bg-[#3C0015] hover:text-[#E0C068] text-[#3C0015] disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
+                            >
+                              <ArrowUp className="w-3 h-3" />
+                            </button>
+                            <span className="text-[10px] font-mono font-bold text-[#7A6B5D]">
+                              #{idx + 1}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => handleMoveProduct(idx, 'down')}
+                              disabled={idx === filteredProducts.length - 1 || isReordering}
+                              title="खाली न्या (Move Down)"
+                              className="p-1 rounded border border-[#D5C9B8] bg-[#FAF8F5] hover:bg-[#3C0015] hover:text-[#E0C068] text-[#3C0015] disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
+                            >
+                              <ArrowDown className="w-3 h-3" />
+                            </button>
+                          </div>
+                        </td>
                         
                         <td className="px-4 py-2.5">
                           <div className="relative w-12 h-12 rounded-lg border border-[#D5C9B8] overflow-hidden bg-[#FAF8F5] flex-shrink-0">
@@ -920,7 +1016,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
                     {filteredProducts.length === 0 && (
                       <tr>
-                        <td colSpan={6} className="px-4 py-8 text-center text-[#7A6B5D]">
+                        <td colSpan={7} className="px-4 py-8 text-center text-[#7A6B5D]">
                           कोणतेही उत्पादन सापडले नाही. शोध शब्द किंवा फिल्टर बदला.
                         </td>
                       </tr>
@@ -945,7 +1041,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   वर्गवारी व उप-वर्गवारी व्यवस्थापन ({categories.length} Categories & Subcategories)
                 </h2>
                 <p className="text-xs text-[#7A6B5D]">
-                  गॅलरीतून फोटो निवडून नवीन कॅटेगरी जोडा आणि त्याखालील उपवर्ग (उदा. ठुशी, साज, तोडे, झुमके) नियंत्रित करा.
+                  गॅलरीतून फोटो निवडून नवीन कॅटेगरी जोडा, उपवर्ग नियंत्रित करा आणि वर-खाली करून वेबसाइटवरील क्रम बदला.
                 </p>
               </div>
 
@@ -963,7 +1059,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
             {/* Categories Grid with Subcategories */}
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-              {categories.map((cat) => {
+              {categories.map((cat, idx) => {
                 const count = products.filter((p) => doesProductMatchCategory(p, cat.slug, cat)).length;
                 const subs = cat.subcategories || [];
 
@@ -973,6 +1069,32 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     className="bg-white rounded-xl border border-[#D5C9B8] shadow-xs hover:shadow-md transition-all overflow-hidden flex flex-col group p-4 text-center justify-between"
                   >
                     <div>
+                      {/* Sequence Bar: Order badge + Move Up/Down */}
+                      <div className="flex items-center justify-between mb-2 pb-2 border-b border-[#F0EAE1]">
+                        <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-[#FAF0D8] text-[#3C0015] border border-[#D7B95F]/40">
+                          क्रम #{idx + 1}
+                        </span>
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => handleMoveCategory(idx, 'up')}
+                            disabled={idx === 0 || isReordering}
+                            title="वर / पुढे न्या (Move Up)"
+                            className="p-1 rounded border border-[#D5C9B8] bg-[#FAF8F5] hover:bg-[#3C0015] hover:text-[#E0C068] text-[#3C0015] disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
+                          >
+                            <ArrowUp className="w-3 h-3" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleMoveCategory(idx, 'down')}
+                            disabled={idx === categories.length - 1 || isReordering}
+                            title="खाली / मागे न्या (Move Down)"
+                            className="p-1 rounded border border-[#D5C9B8] bg-[#FAF8F5] hover:bg-[#3C0015] hover:text-[#E0C068] text-[#3C0015] disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
+                          >
+                            <ArrowDown className="w-3 h-3" />
+                          </button>
+                        </div>
+                      </div>
                       {/* Category circular photo */}
                       <div className="relative w-20 h-20 mx-auto rounded-full overflow-hidden border-2 border-[#D7B95F]/50 shadow-inner bg-[#FAF8F5]">
                         <img
