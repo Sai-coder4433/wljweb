@@ -28,6 +28,7 @@ import {
   UploadCloud,
   ArrowUp,
   ArrowDown,
+  GripVertical,
 } from 'lucide-react';
 import { Product, HeroSlide, Testimonial, DailyRates, CategoryItem, Language } from '../../types';
 import {
@@ -114,6 +115,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [isSeeding, setIsSeeding] = useState(false);
   const [isReordering, setIsReordering] = useState(false);
 
+  // Drag-and-drop state for Products & Categories
+  const [draggedProductId, setDraggedProductId] = useState<string | null>(null);
+  const [dragOverProductId, setDragOverProductId] = useState<string | null>(null);
+  const [draggedCategoryId, setDraggedCategoryId] = useState<string | null>(null);
+  const [dragOverCategoryId, setDragOverCategoryId] = useState<string | null>(null);
+
   const showToast = (msg: string) => {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(null), 3500);
@@ -142,22 +149,37 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     return matchesSearch && matchesCategory && matchesStock;
   });
 
-  // Generic sequence swap helper for Products and Categories
-  const swapOrderInList = async <T extends { id: string; order?: number }>(
+  // Generic sequence reorder helper supporting both drag-and-drop and up/down buttons
+  const persistMovedItem = async <T extends { id: string; order?: number }>(
     fullList: T[],
-    firstItem: T,
-    secondItem: T,
+    subsetList: T[],
+    fromId: string,
+    toId: string,
     persistOrder: (ordered: T[]) => Promise<void>,
     toastLabel: string
   ) => {
-    if (isReordering) return;
-    const posA = fullList.findIndex((x) => x.id === firstItem.id);
-    const posB = fullList.findIndex((x) => x.id === secondItem.id);
-    if (posA === -1 || posB === -1) return;
+    if (isReordering || fromId === toId) return;
+    const fromSubIdx = subsetList.findIndex((x) => x.id === fromId);
+    const toSubIdx = subsetList.findIndex((x) => x.id === toId);
+    if (fromSubIdx === -1 || toSubIdx === -1) return;
 
-    const updated = [...fullList];
-    [updated[posA], updated[posB]] = [updated[posB], updated[posA]];
-    const normalized = updated.map((item, idx) => ({ ...item, order: idx + 1 }));
+    const slotPositions = subsetList
+      .map((item) => fullList.findIndex((x) => x.id === item.id))
+      .filter((pos) => pos !== -1)
+      .sort((a, b) => a - b);
+
+    if (slotPositions.length !== subsetList.length) return;
+
+    const reorderedSubset = [...subsetList];
+    const [moved] = reorderedSubset.splice(fromSubIdx, 1);
+    reorderedSubset.splice(toSubIdx, 0, moved);
+
+    const updatedFull = [...fullList];
+    slotPositions.forEach((pos, idx) => {
+      updatedFull[pos] = reorderedSubset[idx];
+    });
+
+    const normalized = updatedFull.map((item, idx) => ({ ...item, order: idx + 1 }));
 
     try {
       setIsReordering(true);
@@ -175,13 +197,31 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     const targetIdx = direction === 'up' ? filteredIdx - 1 : filteredIdx + 1;
     if (targetIdx < 0 || targetIdx >= filteredProducts.length) return;
     const currentItem = filteredProducts[filteredIdx];
-    const swapWithItem = filteredProducts[targetIdx];
-    await swapOrderInList(
+    const targetItem = filteredProducts[targetIdx];
+    await persistMovedItem(
       products,
-      currentItem,
-      swapWithItem,
+      filteredProducts,
+      currentItem.id,
+      targetItem.id,
       updateProductsOrder,
       `क्रम बदलला: ${currentItem.marathiName}`
+    );
+  };
+
+  const handleDropProduct = async (targetProductId: string) => {
+    const sourceId = draggedProductId;
+    setDraggedProductId(null);
+    setDragOverProductId(null);
+    if (!sourceId || sourceId === targetProductId) return;
+    const sourceItem = filteredProducts.find((p) => p.id === sourceId);
+    if (!sourceItem) return;
+    await persistMovedItem(
+      products,
+      filteredProducts,
+      sourceId,
+      targetProductId,
+      updateProductsOrder,
+      `क्रम बदलला: ${sourceItem.marathiName}`
     );
   };
 
@@ -189,13 +229,31 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     const targetIdx = direction === 'up' ? idx - 1 : idx + 1;
     if (targetIdx < 0 || targetIdx >= categories.length) return;
     const currentCat = categories[idx];
-    const swapWithCat = categories[targetIdx];
-    await swapOrderInList(
+    const targetCat = categories[targetIdx];
+    await persistMovedItem(
       categories,
-      currentCat,
-      swapWithCat,
+      categories,
+      currentCat.id,
+      targetCat.id,
       updateCategoriesOrder,
       `कॅटेगरी क्रम बदलला: ${currentCat.marathiName}`
+    );
+  };
+
+  const handleDropCategory = async (targetCategoryId: string) => {
+    const sourceId = draggedCategoryId;
+    setDraggedCategoryId(null);
+    setDragOverCategoryId(null);
+    if (!sourceId || sourceId === targetCategoryId) return;
+    const sourceCat = categories.find((c) => c.id === sourceId);
+    if (!sourceCat) return;
+    await persistMovedItem(
+      categories,
+      categories,
+      sourceId,
+      targetCategoryId,
+      updateCategoriesOrder,
+      `कॅटेगरी क्रम बदलला: ${sourceCat.marathiName}`
     );
   };
 
@@ -813,7 +871,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   दागिने व्यवस्थापन ({filteredProducts.length}/{products.length})
                 </h2>
                 <p className="text-xs text-[#7A6B5D]">
-                  किमतींशिवाय शुद्धता व अचूक वजनासह दागिन्यांची यादी.
+                  किमतींशिवाय शुद्धता व अचूक वजनासह दागिन्यांची यादी • वर-खाली ड्रॅग (Drag & Drop) किंवा ↑↓ ने क्रम बदला.
                 </p>
               </div>
 
@@ -884,31 +942,73 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#E5DFD5]">
-                    {filteredProducts.map((p, idx) => (
-                      <tr key={p.id} className="hover:bg-[#FAF8F5]/60 transition-colors">
+                    {filteredProducts.map((p, idx) => {
+                      const isDragging = draggedProductId === p.id;
+                      const isDragOver = dragOverProductId === p.id && draggedProductId !== p.id;
+                      return (
+                      <tr
+                        key={p.id}
+                        draggable={!isReordering}
+                        onDragStart={(e) => {
+                          setDraggedProductId(p.id);
+                          e.dataTransfer.effectAllowed = 'move';
+                          e.dataTransfer.setData('text/plain', p.id);
+                        }}
+                        onDragOver={(e) => {
+                          e.preventDefault();
+                          e.dataTransfer.dropEffect = 'move';
+                          if (dragOverProductId !== p.id) setDragOverProductId(p.id);
+                        }}
+                        onDragLeave={() => {
+                          if (dragOverProductId === p.id) setDragOverProductId(null);
+                        }}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          handleDropProduct(p.id);
+                        }}
+                        onDragEnd={() => {
+                          setDraggedProductId(null);
+                          setDragOverProductId(null);
+                        }}
+                        className={`transition-all ${
+                          isDragging
+                            ? 'opacity-40 bg-[#FAF0D8]/50'
+                            : isDragOver
+                            ? 'bg-[#FAF0D8]/85 outline outline-2 outline-[#A37B30]'
+                            : 'hover:bg-[#FAF8F5]/60'
+                        }`}
+                      >
                         <td className="px-3 py-2.5 text-center">
-                          <div className="inline-flex flex-col items-center gap-0.5">
-                            <button
-                              type="button"
-                              onClick={() => handleMoveProduct(idx, 'up')}
-                              disabled={idx === 0 || isReordering}
-                              title="वर न्या (Move Up)"
-                              className="p-1 rounded border border-[#D5C9B8] bg-[#FAF8F5] hover:bg-[#3C0015] hover:text-[#E0C068] text-[#3C0015] disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
+                          <div className="inline-flex items-center gap-1.5">
+                            <span
+                              title="ड्रॅग करून क्रम बदला (Drag to reorder)"
+                              className="p-1 text-[#A37B30] hover:text-[#3C0015] cursor-grab active:cursor-grabbing"
                             >
-                              <ArrowUp className="w-3 h-3" />
-                            </button>
-                            <span className="text-[10px] font-mono font-bold text-[#7A6B5D]">
-                              #{idx + 1}
+                              <GripVertical className="w-4 h-4" />
                             </span>
-                            <button
-                              type="button"
-                              onClick={() => handleMoveProduct(idx, 'down')}
-                              disabled={idx === filteredProducts.length - 1 || isReordering}
-                              title="खाली न्या (Move Down)"
-                              className="p-1 rounded border border-[#D5C9B8] bg-[#FAF8F5] hover:bg-[#3C0015] hover:text-[#E0C068] text-[#3C0015] disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
-                            >
-                              <ArrowDown className="w-3 h-3" />
-                            </button>
+                            <div className="inline-flex flex-col items-center gap-0.5">
+                              <button
+                                type="button"
+                                onClick={() => handleMoveProduct(idx, 'up')}
+                                disabled={idx === 0 || isReordering}
+                                title="वर न्या (Move Up)"
+                                className="p-0.5 rounded border border-[#D5C9B8] bg-[#FAF8F5] hover:bg-[#3C0015] hover:text-[#E0C068] text-[#3C0015] disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
+                              >
+                                <ArrowUp className="w-3 h-3" />
+                              </button>
+                              <span className="text-[10px] font-mono font-bold text-[#7A6B5D]">
+                                #{idx + 1}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => handleMoveProduct(idx, 'down')}
+                                disabled={idx === filteredProducts.length - 1 || isReordering}
+                                title="खाली न्या (Move Down)"
+                                className="p-0.5 rounded border border-[#D5C9B8] bg-[#FAF8F5] hover:bg-[#3C0015] hover:text-[#E0C068] text-[#3C0015] disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
+                              >
+                                <ArrowDown className="w-3 h-3" />
+                              </button>
+                            </div>
                           </div>
                         </td>
                         
@@ -1012,7 +1112,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           </div>
                         </td>
                       </tr>
-                    ))}
+                      );
+                    })}
 
                     {filteredProducts.length === 0 && (
                       <tr>
@@ -1041,7 +1142,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   वर्गवारी व उप-वर्गवारी व्यवस्थापन ({categories.length} Categories & Subcategories)
                 </h2>
                 <p className="text-xs text-[#7A6B5D]">
-                  गॅलरीतून फोटो निवडून नवीन कॅटेगरी जोडा, उपवर्ग नियंत्रित करा आणि वर-खाली करून वेबसाइटवरील क्रम बदला.
+                  गॅलरीतून फोटो निवडून नवीन कॅटेगरी जोडा, उपवर्ग नियंत्रित करा आणि कार्ड ड्रॅग (Drag & Drop) किंवा ↑↓ करून वेबसाइटवरील क्रम बदला.
                 </p>
               </div>
 
@@ -1062,18 +1163,56 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               {categories.map((cat, idx) => {
                 const count = products.filter((p) => doesProductMatchCategory(p, cat.slug, cat)).length;
                 const subs = cat.subcategories || [];
+                const isCatDragging = draggedCategoryId === cat.id;
+                const isCatDragOver = dragOverCategoryId === cat.id && draggedCategoryId !== cat.id;
 
                 return (
                   <div
                     key={cat.id}
-                    className="bg-white rounded-xl border border-[#D5C9B8] shadow-xs hover:shadow-md transition-all overflow-hidden flex flex-col group p-4 text-center justify-between"
+                    data-cat-card="true"
+                    draggable={!isReordering}
+                    onDragStart={(e) => {
+                      if ((document.activeElement as HTMLElement)?.tagName === 'INPUT') {
+                        e.preventDefault();
+                        return;
+                      }
+                      setDraggedCategoryId(cat.id);
+                      e.dataTransfer.effectAllowed = 'move';
+                      e.dataTransfer.setData('text/plain', cat.id);
+                    }}
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      e.dataTransfer.dropEffect = 'move';
+                      if (dragOverCategoryId !== cat.id) setDragOverCategoryId(cat.id);
+                    }}
+                    onDragLeave={() => {
+                      if (dragOverCategoryId === cat.id) setDragOverCategoryId(null);
+                    }}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      handleDropCategory(cat.id);
+                    }}
+                    onDragEnd={() => {
+                      setDraggedCategoryId(null);
+                      setDragOverCategoryId(null);
+                    }}
+                    className={`bg-white rounded-xl border transition-all overflow-hidden flex flex-col group p-4 text-center justify-between ${
+                      isCatDragging
+                        ? 'opacity-40 scale-95 border-[#8B2131] shadow-inner'
+                        : isCatDragOver
+                        ? 'border-[#A37B30] ring-2 ring-[#A37B30] bg-[#FAF0D8]/40 scale-[1.02] shadow-lg'
+                        : 'border-[#D5C9B8] shadow-xs hover:shadow-md'
+                    }`}
                   >
                     <div>
-                      {/* Sequence Bar: Order badge + Move Up/Down */}
+                      {/* Sequence Bar: Drag handle + Order badge + Move Up/Down */}
                       <div className="flex items-center justify-between mb-2 pb-2 border-b border-[#F0EAE1]">
-                        <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-[#FAF0D8] text-[#3C0015] border border-[#D7B95F]/40">
-                          क्रम #{idx + 1}
-                        </span>
+                        <div className="flex items-center gap-1.5 cursor-grab active:cursor-grabbing" title="ड्रॅग करून क्रम बदला (Drag to reorder)">
+                          <GripVertical className="w-3.5 h-3.5 text-[#A37B30]" />
+                          <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-[#FAF0D8] text-[#3C0015] border border-[#D7B95F]/40">
+                            क्रम #{idx + 1}
+                          </span>
+                        </div>
                         <div className="flex items-center gap-1">
                           <button
                             type="button"
@@ -1201,6 +1340,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           name="subName"
                           type="text"
                           placeholder="+ नवा उपवर्ग टाका..."
+                          onMouseDown={(e) => {
+                            e.currentTarget.closest('[data-cat-card]')?.setAttribute('draggable', 'false');
+                          }}
+                          onBlur={(e) => {
+                            e.currentTarget.closest('[data-cat-card]')?.setAttribute('draggable', 'true');
+                          }}
                           className="flex-1 px-2 py-1 text-[11px] bg-[#FAF8F5] border border-[#D5C9B8] rounded-md focus:outline-none focus:border-[#8B2131]"
                         />
                         <button
