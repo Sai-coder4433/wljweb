@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { MapPin, Clock, Phone, Navigation, MessageCircle, Store, Award, Sparkles, CheckCircle2 } from 'lucide-react';
+import { MapPin, Clock, Phone, Navigation, MessageCircle, Store, Award, CheckCircle2 } from 'lucide-react';
 import { BRAND_CONFIG } from '../config';
 import { Language } from '../types';
 

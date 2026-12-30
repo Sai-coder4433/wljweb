@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Lock, ShieldCheck, ArrowLeft, KeyRound, Sparkles, AlertCircle, Eye, EyeOff } from 'lucide-react';
+import { Lock, ShieldCheck, ArrowLeft, KeyRound, AlertCircle, Eye, EyeOff } from 'lucide-react';
 import { BrandLogo } from '../BrandLogo';
 
 interface AdminLoginProps {
@@ -109,7 +109,7 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({ onLoginSuccess, onExit, 
             type="submit"
             className="w-full py-3.5 px-6 rounded-xl bg-gradient-to-r from-[#A37B30] via-[#C9A050] to-[#A37B30] text-[#1F000B] font-serif font-bold text-sm tracking-wider uppercase shadow-lg hover:brightness-110 active:scale-[0.99] transition-all flex items-center justify-center gap-2 cursor-pointer"
           >
-            <Sparkles className="w-4 h-4" />
+            <Lock className="w-4 h-4" />
             प्रवेश करा (LOGIN)
           </button>
         </form>

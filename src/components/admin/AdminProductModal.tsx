@@ -1,11 +1,12 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { X, Save, Sparkles, Check, AlertCircle } from 'lucide-react';
-import { Product, CategoryItem } from '../../types';
+import { X, Save, Check, AlertCircle, Gem } from 'lucide-react';
+import { Product, CategoryItem, WatermarkSettings } from '../../types';
 import { GalleryImagePicker } from './GalleryImagePicker';
 
 interface AdminProductModalProps {
   product?: Product | null;
   categories?: CategoryItem[];
+  watermarkSettings?: WatermarkSettings;
   isOpen: boolean;
   onClose: () => void;
   onSave: (product: Product) => Promise<void>;
@@ -30,6 +31,7 @@ const DEFAULT_CATEGORY_OPTIONS = [
 export const AdminProductModal: React.FC<AdminProductModalProps> = ({
   product,
   categories,
+  watermarkSettings,
   isOpen,
   onClose,
   onSave,
@@ -170,7 +172,7 @@ export const AdminProductModal: React.FC<AdminProductModalProps> = ({
         <div className="px-6 py-4 bg-[#3C0015] text-[#F3F0EA] flex items-center justify-between border-b border-[#A37B30]/30">
           <div>
             <h3 className="font-serif text-lg font-bold text-[#E0C068] flex items-center gap-2">
-              <Sparkles className="w-4 h-4 text-[#E0C068]" />
+              <Gem className="w-4 h-4 text-[#E0C068]" />
               {isEditing ? 'दागिना / उत्पादन संपादन करा (Edit Product)' : 'नवीन दागिना जोडा (Add New Product)'}
             </h3>
             <p className="text-xs text-[#E8DCC4]/70">
@@ -202,9 +204,11 @@ export const AdminProductModal: React.FC<AdminProductModalProps> = ({
               onChange={handleImagesChange}
               multiple={true}
               maxImages={6}
-              hint="गॅलरी किंवा कॅमेऱ्यातून थेट फोटो निवडा (WebP/JPG/PNG)"
-              recommendedAspect="1:1 स्क्वेअर गुणोत्तर सर्वोत्तम"
+              hint="गॅलरी किंवा कॅमेऱ्यातून थेट फोटो निवडा (WebP/JPG/PNG) — लोगो वॉटरमार्क आपोआप लागू होईल"
+              recommendedAspect="९:१६ पोर्ट्रेट किंवा १:१ गुणोत्तर जपले जाईल"
               folder="products"
+              watermarkSettings={watermarkSettings}
+              enableWatermarkProcessing={true}
             />
           </div>
 

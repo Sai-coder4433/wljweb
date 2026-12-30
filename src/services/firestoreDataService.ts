@@ -9,7 +9,7 @@ import {
   DocumentData,
 } from 'firebase/firestore';
 import { db } from './firebase';
-import { Product, HeroSlide, Testimonial, DailyRates, CategoryItem } from '../types';
+import { Product, HeroSlide, Testimonial, DailyRates, CategoryItem, WatermarkSettings, ProcessedWatermarkRecord } from '../types';
 
 // Collection references
 const PRODUCTS_COLLECTION = 'products';
@@ -17,6 +17,24 @@ const CATEGORIES_COLLECTION = 'categories';
 const HERO_COLLECTION = 'hero_slides';
 const TESTIMONIALS_COLLECTION = 'testimonials';
 const SETTINGS_COLLECTION = 'settings';
+const WATERMARK_LOGS_COLLECTION = 'watermark_processed_images';
+
+export const DEFAULT_WATERMARK_SETTINGS: WatermarkSettings = {
+  logoUrl: '',
+  logoName: '',
+  enabled: true,
+  sizePercent: 18,
+  position: 'bottom-right',
+  offsetX: 4,
+  offsetY: 4,
+  customX: 82,
+  customY: 88,
+  opacity: 85,
+  autoDetectExisting: true,
+  preventDuplicateLogo: true,
+  protectJewellerySubject: true,
+  preserveAspectRatio: true,
+};
 
 /**
  * Sorts items by numeric `order` ascending, placing unordered items after ordered ones consistently.
@@ -328,5 +346,102 @@ export function subscribeAuthPassword(
 export async function updateAuthPassword(newPassword: string): Promise<void> {
   const docRef = doc(db, SETTINGS_COLLECTION, 'security');
   await setDoc(docRef, { adminPassword: newPassword, updatedAt: new Date().toISOString() }, { merge: true });
+}
+
+/* =========================================================================
+   LOGO & WATERMARK SETTINGS + PROCESSED IMAGE REFERENCES
+========================================================================= */
+
+const WATERMARK_LOCAL_STORAGE_KEY = 'wlj_watermark_settings_v1';
+
+export function getCachedWatermarkSettings(): WatermarkSettings {
+  try {
+    const raw = localStorage.getItem(WATERMARK_LOCAL_STORAGE_KEY);
+    if (raw) {
+      return { ...DEFAULT_WATERMARK_SETTINGS, ...JSON.parse(raw) };
+    }
+  } catch {
+    // ignore storage parse error
+  }
+  return DEFAULT_WATERMARK_SETTINGS;
+}
+
+export function cacheWatermarkSettings(settings: WatermarkSettings): void {
+  try {
+    localStorage.setItem(WATERMARK_LOCAL_STORAGE_KEY, JSON.stringify(settings));
+  } catch {
+    // ignore storage quota error
+  }
+}
+
+export function subscribeWatermarkSettings(
+  onUpdate: (settings: WatermarkSettings) => void,
+  onError?: (err: Error) => void
+) {
+  const docRef = doc(db, SETTINGS_COLLECTION, 'watermark');
+  return onSnapshot(
+    docRef,
+    (snapshot) => {
+      if (snapshot.exists()) {
+        const merged: WatermarkSettings = {
+          ...DEFAULT_WATERMARK_SETTINGS,
+          ...(snapshot.data() as Partial<WatermarkSettings>),
+        };
+        cacheWatermarkSettings(merged);
+        onUpdate(merged);
+      } else {
+        onUpdate(getCachedWatermarkSettings());
+      }
+    },
+    (err) => {
+      console.warn('Firestore Watermark settings subscription error:', err);
+      onUpdate(getCachedWatermarkSettings());
+      if (onError) onError(err);
+    }
+  );
+}
+
+export async function saveWatermarkSettings(settings: WatermarkSettings): Promise<WatermarkSettings> {
+  const payload: WatermarkSettings = {
+    ...DEFAULT_WATERMARK_SETTINGS,
+    ...settings,
+    updatedAt: new Date().toISOString(),
+  };
+  cacheWatermarkSettings(payload);
+  const docRef = doc(db, SETTINGS_COLLECTION, 'watermark');
+  await setDoc(docRef, payload, { merge: true });
+  return payload;
+}
+
+export function subscribeProcessedWatermarkRecords(
+  onUpdate: (records: ProcessedWatermarkRecord[]) => void,
+  onError?: (err: Error) => void
+) {
+  const colRef = collection(db, WATERMARK_LOGS_COLLECTION);
+  return onSnapshot(
+    colRef,
+    (snapshot) => {
+      const items: ProcessedWatermarkRecord[] = [];
+      snapshot.forEach((docSnap) => {
+        const data = docSnap.data() as DocumentData;
+        items.push({
+          ...(data as ProcessedWatermarkRecord),
+          id: docSnap.id,
+        });
+      });
+      items.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+      onUpdate(items.slice(0, 50));
+    },
+    (err) => {
+      console.warn('Firestore processed watermark records error:', err);
+      if (onError) onError(err);
+    }
+  );
+}
+
+export async function saveProcessedWatermarkRecord(record: ProcessedWatermarkRecord): Promise<void> {
+  const id = record.id || `wm_${Date.now()}`;
+  const docRef = doc(db, WATERMARK_LOGS_COLLECTION, id);
+  await setDoc(docRef, { ...record, id }, { merge: true });
 }
 

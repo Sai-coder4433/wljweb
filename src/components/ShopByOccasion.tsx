@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowRight, Sparkles } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import { OCCASIONS } from '../data/jewelleryData';
 import { Language } from '../types';
 
@@ -21,7 +21,6 @@ export const ShopByOccasion: React.FC<ShopByOccasionProps> = ({
         <div className="flex flex-col md:flex-row md:items-end justify-between mb-12 md:mb-16 gap-4">
           <div className="max-w-2xl">
             <div className="inline-flex items-center space-x-2 text-[#9D7A35] font-cinzel text-xs uppercase tracking-[0.25em] mb-2">
-              <Sparkles className="w-3.5 h-3.5 text-[#B8903C]" />
               <span>{isMr ? 'जीवनातील अनमोल क्षण' : 'Curated For Your Milestones'}</span>
             </div>
             <h2 className="font-marathi-display text-3xl md:text-4xl lg:text-5xl font-bold text-[#5A1720] tracking-tight">

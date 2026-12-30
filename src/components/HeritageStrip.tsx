@@ -1,5 +1,5 @@
 import React from 'react';
-import { Award, HeartHandshake, Sparkles, Gem, Clock } from 'lucide-react';
+import { Award, HeartHandshake, Gem, Clock } from 'lucide-react';
 import { Language } from '../types';
 
 interface HeritageStripProps {
@@ -21,7 +21,7 @@ export const HeritageStrip: React.FC<HeritageStripProps> = ({ currentLang }) => 
       subtitle: isMr ? 'विश्वास' : 'Unbroken Trust',
     },
     {
-      icon: Sparkles,
+      icon: Award,
       title: isMr ? 'अनेक पिढ्यांचा' : 'Generations Of',
       subtitle: isMr ? 'आशीर्वाद' : 'Family Blessings',
     },

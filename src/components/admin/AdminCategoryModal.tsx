@@ -2,7 +2,6 @@ import React, { useState, useEffect } from 'react';
 import {
   X,
   Save,
-  Sparkles,
   FolderPlus,
   AlertCircle,
   Layers,

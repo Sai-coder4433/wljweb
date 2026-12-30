@@ -3,7 +3,7 @@ import {
   ShieldCheck, 
   Receipt, 
   Gem, 
-  Sparkles, 
+  Award, 
   Users, 
   Infinity 
 } from 'lucide-react';
@@ -33,7 +33,7 @@ export const WhyChooseUs: React.FC<WhyChooseUsProps> = ({ currentLang }) => {
       desc: isMr ? 'पारंपरिक सुवर्णकारांच्या कौशल्यातून घडलेले अमर अलंकार.' : 'Heritage artisans preserving centuries-old jewellery weaving art.',
     },
     {
-      icon: Sparkles,
+      icon: Award,
       title: isMr ? 'विश्वासार्ह सेवा' : 'Dedicated Personal Care',
       desc: isMr ? 'प्रत्येक ग्राहकाचा आदर आणि कौटुंबिक आपुलकीची सेवा.' : 'Warm personalized boutique consultation for every bride and family.',
     },

@@ -159,3 +159,46 @@ export interface DailyRates {
   source?: 'live' | 'sync' | 'manual';
 }
 
+export type WatermarkPosition =
+  | 'bottom-right'
+  | 'bottom-left'
+  | 'top-right'
+  | 'top-left'
+  | 'custom';
+
+export interface WatermarkSettings {
+  logoUrl: string;
+  logoName?: string;
+  logoWidth?: number;
+  logoHeight?: number;
+  enabled: boolean;
+  sizePercent: number;
+  position: WatermarkPosition;
+  offsetX: number;
+  offsetY: number;
+  customX: number;
+  customY: number;
+  opacity: number;
+  autoDetectExisting: boolean;
+  preventDuplicateLogo: boolean;
+  protectJewellerySubject: boolean;
+  preserveAspectRatio: boolean;
+  updatedAt?: string;
+}
+
+export interface ProcessedWatermarkRecord {
+  id: string;
+  originalName: string;
+  processedUrl: string;
+  storagePath?: string;
+  width: number;
+  height: number;
+  aspectRatioLabel: string;
+  sizeKb: number;
+  watermarkApplied: boolean;
+  duplicateSkipped: boolean;
+  oldWatermarkRemoved: boolean;
+  removedRegionsCount: number;
+  createdAt: string;
+}
+

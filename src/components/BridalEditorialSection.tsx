@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowRight, Sparkles, Heart } from 'lucide-react';
+import { ArrowRight, Heart } from 'lucide-react';
 import { Language } from '../types';
 
 interface BridalEditorialSectionProps {
@@ -43,7 +43,6 @@ export const BridalEditorialSection: React.FC<BridalEditorialSectionProps> = ({
           {/* Main Copy */}
           <div className="lg:col-span-7 text-left">
             <div className="inline-flex items-center space-x-2 px-3.5 py-1 rounded-full bg-[#D4B56A]/15 border border-[#D4B56A]/30 text-[#D4B56A] text-xs uppercase tracking-widest font-cinzel mb-4">
-              <Sparkles className="w-3 h-3 text-[#D4B56A]" />
               <span>{isMr ? 'शाही महाराष्ट्रीयन वधू संग्रह' : 'Royal Maharashtrian Bridal Suite'}</span>
             </div>
 

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { X, Save, Sparkles, Star, AlertCircle } from 'lucide-react';
+import { X, Save, Star, AlertCircle } from 'lucide-react';
 import { Testimonial } from '../../types';
 
 interface AdminTestimonialModalProps {
@@ -74,7 +74,7 @@ export const AdminTestimonialModal: React.FC<AdminTestimonialModalProps> = ({
         <div className="px-6 py-4 bg-[#3C0015] text-[#F3F0EA] flex items-center justify-between border-b border-[#A37B30]/30">
           <div>
             <h3 className="font-serif text-lg font-bold text-[#E0C068] flex items-center gap-2">
-              <Sparkles className="w-4 h-4 text-[#E0C068]" />
+              <Star className="w-4 h-4 text-[#E0C068]" />
               {isEditing ? 'ग्राहक अभिप्राय संपादन (Edit Review)' : 'नवीन ग्राहक अभिप्राय जोडा (Add Testimonial)'}
             </h3>
             <p className="text-xs text-[#E8DCC4]/70">

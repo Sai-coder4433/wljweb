@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Search, Heart, Menu, X, ChevronDown, Sparkles } from 'lucide-react';
+import { Search, Heart, Menu, X, ChevronDown } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
 import { Language } from '../types';
 
@@ -140,7 +140,6 @@ export const Header: React.FC<HeaderProps> = ({
               <div className="absolute top-[calc(100%+6px)] left-0 w-68 bg-[#FAF8F4] border-2 border-[#D7B95F] shadow-2xl rounded-2xl z-[100] animate-in fade-in zoom-in-95 duration-150 text-left overflow-hidden">
                 <div className="px-4 py-2 border-b border-[#D7B95F]/30 bg-[#FAF0D8]/70 flex items-center justify-between">
                   <span className="text-[11px] font-serif font-bold text-[#3C0015] uppercase tracking-wider flex items-center gap-1.5">
-                    <Sparkles className="w-3.5 h-3.5 text-[#A37B30]" />
                     {isMr ? 'दागिने संग्रह' : 'Jewellery Collections'}
                   </span>
                   <span className="text-[10px] text-[#A37B30] font-cinzel font-bold">WLJ</span>

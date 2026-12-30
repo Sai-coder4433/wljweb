@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   LayoutDashboard,
   Gem,
@@ -16,7 +16,6 @@ import {
   CheckCircle2,
   XCircle,
   RefreshCw,
-  Sparkles,
   ShieldCheck,
   Star,
   Layers,
@@ -29,8 +28,18 @@ import {
   ArrowUp,
   ArrowDown,
   GripVertical,
+  Stamp,
 } from 'lucide-react';
-import { Product, HeroSlide, Testimonial, DailyRates, CategoryItem, Language } from '../../types';
+import {
+  Product,
+  HeroSlide,
+  Testimonial,
+  DailyRates,
+  CategoryItem,
+  Language,
+  WatermarkSettings,
+  ProcessedWatermarkRecord,
+} from '../../types';
 import {
   saveProduct,
   updateProductsOrder,
@@ -47,6 +56,10 @@ import {
   seedHeroSlidesBatch,
   seedTestimonialsBatch,
   seedCategoriesBatch,
+  DEFAULT_WATERMARK_SETTINGS,
+  getCachedWatermarkSettings,
+  subscribeWatermarkSettings,
+  subscribeProcessedWatermarkRecords,
 } from '../../services/firestoreDataService';
 import { uploadImageToStorage } from '../../services/storageService';
 import { PRODUCTS, CATEGORIES } from '../../data/jewelleryData';
@@ -59,6 +72,7 @@ import { AdminHeroModal } from './AdminHeroModal';
 import { AdminTestimonialModal } from './AdminTestimonialModal';
 import { AdminRatesModal } from './AdminRatesModal';
 import { AdminSettings } from './AdminSettings';
+import { AdminWatermarkSettings } from './AdminWatermarkSettings';
 
 interface AdminDashboardProps {
   products: Product[];
@@ -71,7 +85,7 @@ interface AdminDashboardProps {
   firebaseConnected?: boolean;
 }
 
-type TabType = 'overview' | 'products' | 'categories' | 'hero' | 'testimonials' | 'rates' | 'settings';
+type TabType = 'overview' | 'products' | 'categories' | 'hero' | 'testimonials' | 'rates' | 'watermark' | 'settings';
 
 export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   products,
@@ -120,6 +134,29 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [dragOverProductId, setDragOverProductId] = useState<string | null>(null);
   const [draggedCategoryId, setDraggedCategoryId] = useState<string | null>(null);
   const [dragOverCategoryId, setDragOverCategoryId] = useState<string | null>(null);
+
+  // Persistent Logo & Watermark Settings state (synced with Firestore + localStorage)
+  const [watermarkSettings, setWatermarkSettings] = useState<WatermarkSettings>(() =>
+    getCachedWatermarkSettings()
+  );
+  const [processedWatermarkRecords, setProcessedWatermarkRecords] = useState<
+    ProcessedWatermarkRecord[]
+  >([]);
+
+  useEffect(() => {
+    const unsubWatermark = subscribeWatermarkSettings(
+      (ws) => setWatermarkSettings(ws),
+      () => {}
+    );
+    const unsubLogs = subscribeProcessedWatermarkRecords(
+      (records) => setProcessedWatermarkRecords(records),
+      () => {}
+    );
+    return () => {
+      unsubWatermark();
+      unsubLogs();
+    };
+  }, []);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -466,7 +503,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       {/* Toast Notification */}
       {toastMessage && (
         <div className="fixed bottom-6 right-6 z-50 bg-[#3C0015] text-[#E0C068] border border-[#A37B30] px-5 py-3 rounded-xl shadow-2xl flex items-center gap-2 text-xs font-serif tracking-wider animate-in fade-in duration-300">
-          <Sparkles className="w-4 h-4 text-[#E0C068]" />
+          <CheckCircle2 className="w-4 h-4 text-[#E0C068]" />
           <span>{toastMessage}</span>
         </div>
       )}
@@ -594,6 +631,18 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           >
             <TrendingUp className="w-3.5 h-3.5" />
             सोने-चांदी भाव
+          </button>
+
+          <button
+            onClick={() => setActiveTab('watermark')}
+            className={`py-3 px-3.5 text-xs font-serif tracking-wider uppercase whitespace-nowrap flex items-center gap-2 border-b-2 transition-all cursor-pointer ${
+              activeTab === 'watermark'
+                ? 'border-[#E0C068] text-[#E0C068] font-bold bg-white/5'
+                : 'border-transparent text-[#E8DCC4]/70 hover:text-white'
+            }`}
+          >
+            <Stamp className="w-3.5 h-3.5" />
+            Logo &amp; Watermark Settings
           </button>
 
           <button
@@ -786,7 +835,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             </div>
 
             {/* Simple Quick Action Grid */}
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
               <button
                 onClick={() => {
                   setEditingProduct(null);
@@ -851,6 +900,22 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   </div>
                   <div className="text-[11px] text-[#7A6B5D] mt-0.5">
                     सोने व चांदी दर अपडेट
+                  </div>
+                </div>
+                <ArrowRight className="w-4 h-4 text-[#A37B30] group-hover:translate-x-1 transition-transform" />
+              </button>
+
+              <button
+                onClick={() => setActiveTab('watermark')}
+                className="p-4 rounded-xl border border-[#D7B95F]/60 bg-[#FAF0D8]/50 hover:bg-[#FAF0D8] text-left transition-colors flex items-center justify-between group cursor-pointer shadow-xs"
+              >
+                <div>
+                  <div className="font-serif font-bold text-xs text-[#3C0015] flex items-center gap-1.5">
+                    <Stamp className="w-3.5 h-3.5 text-[#A37B30]" />
+                    Logo &amp; Watermark
+                  </div>
+                  <div className="text-[11px] text-[#7A6B5D] mt-0.5">
+                    {watermarkSettings.logoUrl ? 'लोगो सेट आहे • सेटिंग्ज' : 'ब्रँड लोगो अपलोड करा'}
                   </div>
                 </div>
                 <ArrowRight className="w-4 h-4 text-[#A37B30] group-hover:translate-x-1 transition-transform" />
@@ -1629,7 +1694,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         )}
 
         {/* ==============================================================
-            TAB 7: SYSTEM SETTINGS & PASSWORD MANAGEMENT
+            TAB 7: LOGO & WATERMARK SETTINGS
+        ============================================================== */}
+        {activeTab === 'watermark' && (
+          <AdminWatermarkSettings
+            settings={watermarkSettings}
+            processedRecords={processedWatermarkRecords}
+            onSettingsUpdated={(updated) => setWatermarkSettings(updated)}
+            showToast={showToast}
+          />
+        )}
+
+        {/* ==============================================================
+            TAB 8: SYSTEM SETTINGS & PASSWORD MANAGEMENT
         ============================================================== */}
         {activeTab === 'settings' && (
           <AdminSettings
@@ -1645,6 +1722,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         isOpen={isProductModalOpen}
         product={editingProduct}
         categories={categories}
+        watermarkSettings={watermarkSettings}
         onClose={() => setIsProductModalOpen(false)}
         onSave={handleSaveProduct}
         onOpenAddCategory={() => {

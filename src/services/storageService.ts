@@ -4,18 +4,33 @@ import { storage } from './firebase';
 export interface UploadResult {
   url: string;
   isCloudStorage: boolean;
+  storagePath?: string;
   name: string;
   sizeKb: number;
+  width?: number;
+  height?: number;
 }
 
 /**
- * Optimizes an image using an offscreen canvas to a Blob (WebP/JPEG)
+ * Converts a Blob into a Base64 Data URL for graceful fallback if Cloud Storage fails
+ */
+function blobToDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(new Error('Failed to convert blob to data URL'));
+    reader.readAsDataURL(blob);
+  });
+}
+
+/**
+ * Optimizes an image using an offscreen canvas to a Blob (WebP/JPEG) while preserving aspect ratio
  */
 export function optimizeImageToBlob(
   file: File,
-  maxWidth = 1400,
-  maxHeight = 1400,
-  quality = 0.85
+  maxWidth = 2160,
+  maxHeight = 2160,
+  quality = 0.9
 ): Promise<{ blob: Blob; dataUrl: string; width: number; height: number }> {
   return new Promise((resolve, reject) => {
     if (!file.type.startsWith('image/')) {
@@ -125,6 +140,7 @@ export async function uploadImageToStorage(
     return {
       url: downloadUrl,
       isCloudStorage: true,
+      storagePath,
       name: file.name,
       sizeKb,
     };
@@ -139,6 +155,161 @@ export async function uploadImageToStorage(
       url: dataUrl,
       isCloudStorage: false,
       name: file.name,
+      sizeKb,
+    };
+  }
+}
+
+/**
+ * Uploads the official Master Brand Logo as PNG preserving full alpha transparency.
+ */
+export async function uploadMasterLogoToStorage(file: File): Promise<UploadResult> {
+  if (!file.type.startsWith('image/')) {
+    throw new Error('कृपया वैध PNG/WebP/SVG लोगो फाईल निवडा.');
+  }
+
+  const { blob, dataUrl, width, height } = await new Promise<{
+    blob: Blob;
+    dataUrl: string;
+    width: number;
+    height: number;
+  }>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Failed to read logo file'));
+    reader.onload = (ev) => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('Failed to decode logo image'));
+      img.onload = () => {
+        const maxDim = 1024;
+        let w = img.naturalWidth || img.width;
+        let h = img.naturalHeight || img.height;
+        if (w > maxDim || h > maxDim) {
+          const ratio = Math.min(maxDim / w, maxDim / h);
+          w = Math.round(w * ratio);
+          h = Math.round(h * ratio);
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          reject(new Error('Canvas context unavailable'));
+          return;
+        }
+        ctx.clearRect(0, 0, w, h);
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(img, 0, 0, w, h);
+
+        const pngDataUrl = canvas.toDataURL('image/png');
+        canvas.toBlob(
+          (b) => {
+            if (b) {
+              resolve({ blob: b, dataUrl: pngDataUrl, width: w, height: h });
+            } else {
+              fetch(pngDataUrl)
+                .then((r) => r.blob())
+                .then((fb) => resolve({ blob: fb, dataUrl: pngDataUrl, width: w, height: h }))
+                .catch(reject);
+            }
+          },
+          'image/png'
+        );
+      };
+      img.src = String(ev.target?.result || '');
+    };
+    reader.readAsDataURL(file);
+  });
+
+  const sizeKb = Math.round(blob.size / 1024);
+
+  try {
+    const cleanName = file.name
+      .toLowerCase()
+      .replace(/\.[^.]+$/, '')
+      .replace(/[^a-z0-9]+/g, '_');
+    const storagePath = `wlj_jewellers/branding/master_logo_${Date.now()}_${cleanName}.png`;
+    const storageRef = ref(storage, storagePath);
+
+    const snapshot = await uploadBytes(storageRef, blob, {
+      contentType: 'image/png',
+      customMetadata: {
+        originalName: file.name,
+        role: 'master_watermark_logo',
+        uploadedAt: new Date().toISOString(),
+      },
+    });
+    const downloadUrl = await getDownloadURL(snapshot.ref);
+
+    return {
+      url: downloadUrl,
+      isCloudStorage: true,
+      storagePath,
+      name: file.name,
+      sizeKb,
+      width,
+      height,
+    };
+  } catch (err: any) {
+    console.warn('Master logo Storage upload failed, using transparent PNG fallback:', err?.message);
+    return {
+      url: dataUrl,
+      isCloudStorage: false,
+      name: file.name,
+      sizeKb,
+      width,
+      height,
+    };
+  }
+}
+
+/**
+ * Uploads an already-processed (watermarked / inpainted) Blob directly to Firebase Storage
+ * without re-compressing or changing resolution/aspect ratio.
+ */
+export async function uploadProcessedBlobToStorage(
+  blob: Blob,
+  originalName: string,
+  folder = 'products',
+  customMetadata: Record<string, string> = {}
+): Promise<UploadResult> {
+  const sizeKb = Math.round(blob.size / 1024);
+
+  try {
+    const cleanFileName = originalName
+      .toLowerCase()
+      .replace(/\.[^.]+$/, '')
+      .replace(/[^a-z0-9]+/g, '_')
+      .replace(/_{2,}/g, '_');
+    const ext = blob.type === 'image/png' ? 'png' : blob.type === 'image/webp' ? 'webp' : 'jpg';
+    const storagePath = `wlj_jewellers/${folder}/${Date.now()}_${cleanFileName}_wm.${ext}`;
+    const storageRef = ref(storage, storagePath);
+
+    const snapshot = await uploadBytes(storageRef, blob, {
+      contentType: blob.type || 'image/webp',
+      customMetadata: {
+        originalName,
+        watermarked: 'true',
+        uploadedAt: new Date().toISOString(),
+        ...customMetadata,
+      },
+    });
+
+    const downloadUrl = await getDownloadURL(snapshot.ref);
+    return {
+      url: downloadUrl,
+      isCloudStorage: true,
+      storagePath,
+      name: originalName,
+      sizeKb,
+    };
+  } catch (err: any) {
+    console.error('❌ Processed image upload failed, falling back to data URL:', err?.message);
+    const fallbackUrl = await blobToDataUrl(blob);
+    return {
+      url: fallbackUrl,
+      isCloudStorage: false,
+      name: originalName,
       sizeKb,
     };
   }

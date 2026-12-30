@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowRight, ShieldCheck, Sparkles } from 'lucide-react';
+import { ArrowRight, ShieldCheck } from 'lucide-react';
 import { Language } from '../types';
 
 export interface CollectionItemData {
@@ -111,7 +111,6 @@ export const FeaturedCollections: React.FC<FeaturedCollectionsProps> = ({
       {/* Editorial Heading */}
       <div className="text-center max-w-2xl mx-auto mb-10 md:mb-12">
         <div className="inline-flex items-center space-x-2 text-[#D7B95F] font-cinzel text-xs uppercase tracking-[0.25em] mb-2 font-semibold">
-          <Sparkles className="w-3.5 h-3.5 text-[#D7B95F]" />
           <span>ROYAL HERITAGE ANTHOLOGY</span>
         </div>
         <h2 className="font-marathi-display text-3xl sm:text-4xl md:text-5xl font-bold text-[#3C0015] tracking-tight">

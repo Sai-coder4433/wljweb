@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { X, Save, TrendingUp, Sparkles, Check, AlertCircle } from 'lucide-react';
+import { X, Save, TrendingUp, Check, AlertCircle } from 'lucide-react';
 import { DailyRates } from '../../types';
 
 interface AdminRatesModalProps {

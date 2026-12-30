@@ -5,14 +5,16 @@ import {
   X,
   Check,
   Link as LinkIcon,
-  Sparkles,
   Loader2,
   Camera,
   RefreshCw,
   AlertCircle,
   Eye,
+  Stamp,
 } from 'lucide-react';
 import { uploadImageToStorage } from '../../services/storageService';
+import { WatermarkSettings } from '../../types';
+import { WatermarkReviewModal } from './WatermarkReviewModal';
 
 interface GalleryImagePickerProps {
   label: string;
@@ -24,6 +26,8 @@ interface GalleryImagePickerProps {
   recommendedAspect?: string;
   folder?: string;
   showCirclePreview?: boolean;
+  watermarkSettings?: WatermarkSettings;
+  enableWatermarkProcessing?: boolean;
 }
 
 export const GalleryImagePicker: React.FC<GalleryImagePickerProps> = ({
@@ -36,12 +40,16 @@ export const GalleryImagePicker: React.FC<GalleryImagePickerProps> = ({
   recommendedAspect = '1:1 स्क्वेअर गुणोत्तर सर्वोत्तम',
   folder = 'jewellery',
   showCirclePreview = false,
+  watermarkSettings,
+  enableWatermarkProcessing = false,
 }) => {
   const [isDragging, setIsDragging] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
   const [urlInput, setUrlInput] = useState('');
   const [showUrlField, setShowUrlField] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [pendingWatermarkFiles, setPendingWatermarkFiles] = useState<File[]>([]);
+  const [isReviewModalOpen, setIsReviewModalOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   // Directly open device file / photo gallery picker
@@ -58,17 +66,31 @@ export const GalleryImagePicker: React.FC<GalleryImagePickerProps> = ({
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
+  const shouldUseWatermarkPipeline =
+    Boolean(enableWatermarkProcessing) &&
+    Boolean(watermarkSettings) &&
+    Boolean(watermarkSettings?.enabled) &&
+    Boolean(watermarkSettings?.logoUrl);
+
   const processFiles = async (files: File[]) => {
     setErrorMsg('');
-    setIsProcessing(true);
     const validFiles = files.filter((f) => f.type.startsWith('image/'));
 
     if (validFiles.length === 0) {
       setErrorMsg('कृपया वैध फोटो निवडा (JPG, PNG, WebP इ.)');
-      setIsProcessing(false);
       return;
     }
 
+    // Route product uploads through Watermark Detection, Inpainting, Preview & Approval
+    if (shouldUseWatermarkPipeline && watermarkSettings) {
+      const remainingSlots = multiple ? Math.max(1, maxImages - images.length) : 1;
+      const queuedFiles = validFiles.slice(0, remainingSlots);
+      setPendingWatermarkFiles(queuedFiles);
+      setIsReviewModalOpen(true);
+      return;
+    }
+
+    setIsProcessing(true);
     const newImages: string[] = [];
 
     for (const file of validFiles) {
@@ -296,7 +318,7 @@ export const GalleryImagePicker: React.FC<GalleryImagePickerProps> = ({
               )}
 
               <div className="inline-flex items-center gap-1 text-[10px] text-[#695444] bg-[#FAF0D8] px-2 py-0.5 rounded-full border border-[#D7B95F]/40">
-                <Sparkles className="w-2.5 h-2.5 text-[#A37B30]" />
+                <Check className="w-2.5 h-2.5 text-[#A37B30]" />
                 स्वयंचलित WebP कॉम्प्रेशन व Firebase Storage सक्षम
               </div>
             </div>
@@ -356,9 +378,23 @@ export const GalleryImagePicker: React.FC<GalleryImagePickerProps> = ({
               </div>
 
               <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#EADBCE]/60 text-[10px] text-[#695444] font-medium border border-[#D7B95F]/30">
-                <Sparkles className="w-3 h-3 text-[#A37B30]" />
+                <UploadCloud className="w-3 h-3 text-[#A37B30]" />
                 फायरबेस क्लाऊड स्टोरेज सिंक (Firebase Storage Sync Enabled)
               </div>
+
+              {shouldUseWatermarkPipeline && watermarkSettings?.logoUrl && (
+                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#3C0015] text-[#E0C068] text-[10px] font-serif font-bold border border-[#A37B30]/50">
+                  <Stamp className="w-3 h-3" />
+                  अधिकृत WLJ ऑटो-वॉटरमार्क व प्रिव्ह्यू मंजुरी सक्रिय
+                </div>
+              )}
+
+              {enableWatermarkProcessing && !watermarkSettings?.logoUrl && (
+                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FAF0D8] text-[#695444] text-[10px] font-medium border border-[#D7B95F]/50">
+                  <Stamp className="w-3 h-3 text-[#A37B30]" />
+                  टीप: Logo &amp; Watermark Settings मध्ये लोगो अपलोड केल्यास सर्व फोटोंवर आपोआप वॉटरमार्क लागेल
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -439,6 +475,32 @@ export const GalleryImagePicker: React.FC<GalleryImagePickerProps> = ({
             )}
           </div>
         </div>
+      )}
+
+      {/* Watermark Detection, Before/After Preview & Approval Modal */}
+      {watermarkSettings && (
+        <WatermarkReviewModal
+          isOpen={isReviewModalOpen}
+          files={pendingWatermarkFiles}
+          settings={watermarkSettings}
+          folder={folder}
+          onCancel={() => {
+            setIsReviewModalOpen(false);
+            setPendingWatermarkFiles([]);
+          }}
+          onComplete={(approvedUrls) => {
+            if (approvedUrls.length > 0) {
+              if (multiple) {
+                const combined = [...images, ...approvedUrls].slice(0, maxImages);
+                onChange(combined);
+              } else {
+                onChange([approvedUrls[0]]);
+              }
+            }
+            setIsReviewModalOpen(false);
+            setPendingWatermarkFiles([]);
+          }}
+        />
       )}
     </div>
   );

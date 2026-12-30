@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Sparkles, TrendingUp, RefreshCw, MessageCircle, Zap, Info } from 'lucide-react';
+import { TrendingUp, RefreshCw, MessageCircle, Zap, Info, ShieldCheck } from 'lucide-react';
 import { Language } from '../types';
 import { BRAND_CONFIG } from '../config';
 
@@ -244,7 +244,7 @@ export const TodayRateTickerBar: React.FC<TodayRateTickerBarProps> = ({ currentL
 
             {/* ITEM 5: Trust & Hallmark Stamp */}
             <div className="flex items-center space-x-1.5 text-[#D7B95F]">
-              <Sparkles className="w-3.5 h-3.5 text-[#D7B95F]" />
+              <ShieldCheck className="w-3.5 h-3.5 text-[#D7B95F]" />
               <span className="font-marathi-serif font-medium">
                 {isMr
                   ? '१००% बीआयएस हॉलमार्क प्रमाणित सुवर्ण दागिने • शुद्धतेची ७५ वर्षांची अखंड परंपरा'
@@ -307,7 +307,7 @@ export const TodayRateTickerBar: React.FC<TodayRateTickerBarProps> = ({ currentL
             </div>
 
             <div className="flex items-center space-x-1.5 text-[#D7B95F]">
-              <Sparkles className="w-3.5 h-3.5 text-[#D7B95F]" />
+              <ShieldCheck className="w-3.5 h-3.5 text-[#D7B95F]" />
               <span className="font-marathi-serif font-medium">
                 {isMr
                   ? '१००% बीआयएस हॉलमार्क प्रमाणित सुवर्ण दागिने • शुद्धतेची ७५ वर्षांची अखंड परंपरा'

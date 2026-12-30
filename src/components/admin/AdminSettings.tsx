@@ -12,7 +12,6 @@ import {
   Phone,
   Clock,
   MessageCircle,
-  Sparkles,
 } from 'lucide-react';
 import { updateAuthPassword } from '../../services/firestoreDataService';
 import { BRAND_CONFIG } from '../../config';
