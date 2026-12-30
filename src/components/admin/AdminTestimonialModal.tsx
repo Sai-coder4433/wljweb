@@ -28,11 +28,11 @@ export const AdminTestimonialModal: React.FC<AdminTestimonialModalProps> = ({
       locationMr: 'चाकण, पुणे',
       locationEn: 'Chakan, Pune',
       occasionMr: 'कौटुंबिक सुवर्ण खरेदी',
-      occasionEn: 'Family Gold Heirloom',
+      occasionEn: 'Family Gold Purchase',
       reviewMr: '',
       reviewEn: '',
       rating: 5,
-      date: new Date().toLocaleDateString('mr-IN', { month: 'long', year: 'numeric' }),
+      date: new Date().toLocaleDateString('en-IN', { month: 'long', year: 'numeric' }),
       active: true,
     };
   });
@@ -42,237 +42,226 @@ export const AdminTestimonialModal: React.FC<AdminTestimonialModalProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!formData.nameMr?.trim() || !formData.reviewMr?.trim()) {
-      setErrorMsg('कृपया ग्राहकाचे नाव आणि अभिप्राय (Review) प्रविष्ट करा');
+    if ((!formData.nameEn?.trim() && !formData.nameMr?.trim()) || (!formData.reviewEn?.trim() && !formData.reviewMr?.trim())) {
+      setErrorMsg('Please enter customer name and review text.');
       return;
     }
 
     try {
       setSaving(true);
       setErrorMsg('');
+      const nameEn = formData.nameEn?.trim() || formData.nameMr?.trim() || '';
+      const nameMr = formData.nameMr?.trim() || formData.nameEn?.trim() || '';
+      const reviewEn = formData.reviewEn?.trim() || formData.reviewMr?.trim() || '';
+      const reviewMr = formData.reviewMr?.trim() || formData.reviewEn?.trim() || '';
       await onSave({
         ...formData,
-        nameEn: formData.nameEn?.trim() || formData.nameMr,
-        reviewEn: formData.reviewEn?.trim() || formData.reviewMr,
+        nameEn,
+        nameMr,
+        reviewEn,
+        reviewMr,
         locationEn: formData.locationEn?.trim() || formData.locationMr,
+        locationMr: formData.locationMr?.trim() || formData.locationEn,
         occasionEn: formData.occasionEn?.trim() || formData.occasionMr,
+        occasionMr: formData.occasionMr?.trim() || formData.occasionEn,
       } as Testimonial);
       onClose();
     } catch (err: any) {
       console.error(err);
-      setErrorMsg(err.message || 'अभिप्राय सेव्ह करताना त्रुटी आली');
+      setErrorMsg(err.message || 'Error saving testimonial');
     } finally {
       setSaving(false);
     }
   };
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-black/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6 animate-in fade-in duration-200">
-      <div className="bg-[#FAF8F5] text-[#29231F] w-full max-w-2xl rounded-2xl shadow-2xl border border-[#D5C9B8] overflow-hidden my-8">
-        
-        {/* Header */}
-        <div className="px-6 py-4 bg-[#3C0015] text-[#F3F0EA] flex items-center justify-between border-b border-[#A37B30]/30">
+    <div className="fixed inset-0 z-50 overflow-y-auto bg-black/50 flex items-center justify-center p-3 sm:p-6">
+      <div className="bg-white text-slate-900 w-full max-w-2xl rounded-xl shadow-2xl border border-slate-200 overflow-hidden my-8">
+        <div className="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
           <div>
-            <h3 className="font-serif text-lg font-bold text-[#E0C068] flex items-center gap-2">
-              <Star className="w-4 h-4 text-[#E0C068]" />
-              {isEditing ? 'ग्राहक अभिप्राय संपादन (Edit Review)' : 'नवीन ग्राहक अभिप्राय जोडा (Add Testimonial)'}
+            <h3 className="text-base font-semibold">
+              {isEditing ? 'Edit Testimonial' : 'Add Testimonial'}
             </h3>
-            <p className="text-xs text-[#E8DCC4]/70">
-              होमपेजवरील ग्राहक प्रशंसा विभाग (Customer Testimonials)
-            </p>
+            <p className="text-xs text-slate-300">Customer review shown on the homepage</p>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="p-2 rounded-full hover:bg-white/10 text-white/80 hover:text-white transition-colors"
+            className="p-1.5 rounded-lg hover:bg-slate-800 text-slate-300 hover:text-white cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        {/* Form */}
-        <form onSubmit={handleSubmit} className="p-6 space-y-5 max-h-[80vh] overflow-y-auto">
+        <form onSubmit={handleSubmit} className="p-6 space-y-4 max-h-[80vh] overflow-y-auto bg-slate-50">
           {errorMsg && (
-            <div className="p-3 bg-red-50 border border-red-200 text-red-700 text-xs rounded-xl flex items-center gap-2">
+            <div className="p-3 bg-red-50 border border-red-200 text-red-700 text-xs rounded-lg flex items-center gap-2">
               <AlertCircle className="w-4 h-4 flex-shrink-0" />
               {errorMsg}
             </div>
           )}
 
-          {/* Customer Details */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="bg-white p-4 rounded-xl border border-slate-200 grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-medium text-[#5A4D41] mb-1">
-                ग्राहकाचे नाव (मराठी) *
-              </label>
-              <input
-                type="text"
-                required
-                value={formData.nameMr || ''}
-                onChange={(e) => setFormData({ ...formData, nameMr: e.target.value })}
-                placeholder="उदा. सौ. कविता शिंदे"
-                className="w-full px-3 py-2 text-sm bg-white border border-[#D5C9B8] rounded-lg focus:outline-none focus:border-[#8B2131]"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-medium text-[#5A4D41] mb-1">
-                Customer Name (English)
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Customer Name (English) *
               </label>
               <input
                 type="text"
                 value={formData.nameEn || ''}
                 onChange={(e) => setFormData({ ...formData, nameEn: e.target.value })}
                 placeholder="e.g. Mrs. Kavita Shinde"
-                className="w-full px-3 py-2 text-sm bg-white border border-[#D5C9B8] rounded-lg focus:outline-none focus:border-[#8B2131]"
+                className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-slate-500"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-[#5A4D41] mb-1">
-                गाव / शहर (मराठी)
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Customer Name (Marathi)
               </label>
               <input
                 type="text"
-                value={formData.locationMr || ''}
-                onChange={(e) => setFormData({ ...formData, locationMr: e.target.value })}
-                placeholder="उदा. चाकण, पुणे"
-                className="w-full px-3 py-2 text-sm bg-white border border-[#D5C9B8] rounded-lg focus:outline-none focus:border-[#8B2131]"
+                value={formData.nameMr || ''}
+                onChange={(e) => setFormData({ ...formData, nameMr: e.target.value })}
+                placeholder="e.g. सौ. कविता शिंदे"
+                className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-slate-500"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-[#5A4D41] mb-1">
+              <label className="block text-xs font-medium text-slate-700 mb-1">
                 Location (English)
               </label>
               <input
                 type="text"
                 value={formData.locationEn || ''}
                 onChange={(e) => setFormData({ ...formData, locationEn: e.target.value })}
-                placeholder="e.g. Chakan, Pune"
-                className="w-full px-3 py-2 text-sm bg-white border border-[#D5C9B8] rounded-lg focus:outline-none focus:border-[#8B2131]"
+                placeholder="Chakan, Pune"
+                className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-slate-500"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-[#5A4D41] mb-1">
-                प्रसंग / खरेदी (मराठी)
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Location (Marathi)
               </label>
               <input
                 type="text"
-                value={formData.occasionMr || ''}
-                onChange={(e) => setFormData({ ...formData, occasionMr: e.target.value })}
-                placeholder="उदा. लग्नसोहळा वधू साज"
-                className="w-full px-3 py-2 text-sm bg-white border border-[#D5C9B8] rounded-lg focus:outline-none focus:border-[#8B2131]"
+                value={formData.locationMr || ''}
+                onChange={(e) => setFormData({ ...formData, locationMr: e.target.value })}
+                placeholder="चाकण, पुणे"
+                className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-slate-500"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-[#5A4D41] mb-1">
-                तारीख / महिना
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Occasion
+              </label>
+              <input
+                type="text"
+                value={formData.occasionEn || ''}
+                onChange={(e) =>
+                  setFormData({ ...formData, occasionEn: e.target.value, occasionMr: e.target.value })
+                }
+                placeholder="e.g. Bridal Jewellery"
+                className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-slate-500"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Date
               </label>
               <input
                 type="text"
                 value={formData.date || ''}
                 onChange={(e) => setFormData({ ...formData, date: e.target.value })}
-                placeholder="उदा. मार्च २०२६"
-                className="w-full px-3 py-2 text-sm bg-white border border-[#D5C9B8] rounded-lg focus:outline-none focus:border-[#8B2131]"
+                placeholder="e.g. March 2026"
+                className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-slate-500"
               />
             </div>
           </div>
 
-          {/* Star Rating */}
-          <div>
-            <label className="block text-xs font-medium text-[#5A4D41] mb-1.5">
-              स्टार रेटिंग (Rating): {formData.rating} / 5
-            </label>
-            <div className="flex items-center gap-2">
-              {[1, 2, 3, 4, 5].map((star) => (
-                <button
-                  type="button"
-                  key={star}
-                  onClick={() => setFormData({ ...formData, rating: star })}
-                  className="p-1 rounded hover:scale-110 transition-transform cursor-pointer"
-                >
-                  <Star
-                    className={`w-6 h-6 ${
-                      star <= (formData.rating || 5)
-                        ? 'fill-[#D4AF37] text-[#D4AF37]'
-                        : 'text-gray-300'
-                    }`}
-                  />
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Review Text */}
-          <div className="space-y-4">
+          <div className="bg-white p-4 rounded-xl border border-slate-200 space-y-4">
             <div>
-              <label className="block text-xs font-medium text-[#5A4D41] mb-1">
-                ग्राहकाचा अभिप्राय (मराठी) *
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Rating: {formData.rating} / 5
+              </label>
+              <div className="flex items-center gap-1.5">
+                {[1, 2, 3, 4, 5].map((star) => (
+                  <button
+                    type="button"
+                    key={star}
+                    onClick={() => setFormData({ ...formData, rating: star })}
+                    className="p-0.5 cursor-pointer"
+                  >
+                    <Star
+                      className={`w-5 h-5 ${
+                        star <= (formData.rating || 5)
+                          ? 'fill-amber-400 text-amber-400'
+                          : 'text-slate-300'
+                      }`}
+                    />
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Review (English) *
               </label>
               <textarea
                 rows={3}
-                required
-                value={formData.reviewMr || ''}
-                onChange={(e) => setFormData({ ...formData, reviewMr: e.target.value })}
-                placeholder="दागिन्यांची गुणवत्ता, शुद्धता, विश्वास आणि सेवेबद्दल ग्राहकाचे मनोगत..."
-                className="w-full px-3 py-2 text-sm bg-white border border-[#D5C9B8] rounded-lg focus:outline-none focus:border-[#8B2131]"
+                value={formData.reviewEn || ''}
+                onChange={(e) => setFormData({ ...formData, reviewEn: e.target.value })}
+                placeholder="Customer review..."
+                className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-slate-500"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-[#5A4D41] mb-1">
-                Review Text (English - optional)
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Review (Marathi)
               </label>
               <textarea
                 rows={2}
-                value={formData.reviewEn || ''}
-                onChange={(e) => setFormData({ ...formData, reviewEn: e.target.value })}
-                placeholder="English translation of the customer review..."
-                className="w-full px-3 py-2 text-sm bg-white border border-[#D5C9B8] rounded-lg focus:outline-none focus:border-[#8B2131]"
+                value={formData.reviewMr || ''}
+                onChange={(e) => setFormData({ ...formData, reviewMr: e.target.value })}
+                placeholder="ग्राहकाचा अभिप्राय..."
+                className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-slate-500"
               />
             </div>
-          </div>
 
-          <div>
             <label className="inline-flex items-center gap-2 cursor-pointer">
               <input
                 type="checkbox"
                 checked={formData.active ?? true}
                 onChange={(e) => setFormData({ ...formData, active: e.target.checked })}
-                className="rounded text-[#3C0015] focus:ring-[#8B2131]"
+                className="rounded"
               />
-              <span className="text-xs font-medium text-[#29231F]">
-                संकेतस्थळावर प्रदर्शित करा (Show on Website)
-              </span>
+              <span className="text-xs font-medium text-slate-700">Show on Website</span>
             </label>
           </div>
 
-          {/* Footer */}
-          <div className="pt-4 border-t border-[#E5DFD5] flex items-center justify-end gap-3">
+          <div className="pt-3 border-t border-slate-200 flex items-center justify-end gap-3">
             <button
               type="button"
               onClick={onClose}
               disabled={saving}
-              className="px-5 py-2.5 rounded-xl border border-[#D5C9B8] text-xs font-medium text-[#5A4D41] hover:bg-white transition-colors cursor-pointer"
+              className="px-4 py-2 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
             >
-              रद्द करा (Cancel)
+              Cancel
             </button>
 
             <button
               type="submit"
               disabled={saving}
-              className="px-6 py-2.5 rounded-xl bg-[#3C0015] hover:bg-[#500018] text-[#F3F0EA] text-xs font-serif font-bold tracking-wider uppercase transition-all shadow-md flex items-center gap-2 cursor-pointer disabled:opacity-50"
+              className="px-5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
             >
-              {saving ? (
-                <>सेव्ह होत आहे...</>
-              ) : (
-                <>
-                  <Save className="w-4 h-4 text-[#E0C068]" />
-                  अभिप्राय सेव्ह करा (Save Review)
-                </>
-              )}
+              <Save className="w-4 h-4" />
+              {saving ? 'Saving...' : 'Save Review'}
             </button>
           </div>
         </form>

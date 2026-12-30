@@ -402,6 +402,9 @@ export function subscribeWatermarkSettings(
 }
 
 export async function saveWatermarkSettings(settings: WatermarkSettings): Promise<WatermarkSettings> {
+  if (settings.logoUrl && settings.logoUrl.length > 950000) {
+    throw new Error('Logo image is too large for database storage. Please upload a smaller PNG (under 900 KB).');
+  }
   const payload: WatermarkSettings = {
     ...DEFAULT_WATERMARK_SETTINGS,
     ...settings,

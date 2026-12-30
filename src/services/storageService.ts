@@ -161,16 +161,18 @@ export async function uploadImageToStorage(
 }
 
 /**
- * Uploads the official Master Brand Logo as PNG preserving full alpha transparency.
+ * Uploads the official Master Brand Logo preserving full alpha transparency.
+ * Uses Firebase Storage URL primarily, and if Storage fails, compacts to transparent WebP (< 700 KB)
+ * so Firestore's 1 MB field limit is never exceeded.
  */
 export async function uploadMasterLogoToStorage(file: File): Promise<UploadResult> {
   if (!file.type.startsWith('image/')) {
-    throw new Error('कृपया वैध PNG/WebP/SVG लोगो फाईल निवडा.');
+    throw new Error('Please select a valid PNG, WebP, or SVG logo file.');
   }
 
-  const { blob, dataUrl, width, height } = await new Promise<{
+  const { blob, fallbackDataUrl, width, height } = await new Promise<{
     blob: Blob;
-    dataUrl: string;
+    fallbackDataUrl: string;
     width: number;
     height: number;
   }>((resolve, reject) => {
@@ -180,7 +182,7 @@ export async function uploadMasterLogoToStorage(file: File): Promise<UploadResul
       const img = new Image();
       img.onerror = () => reject(new Error('Failed to decode logo image'));
       img.onload = () => {
-        const maxDim = 1024;
+        const maxDim = 900;
         let w = img.naturalWidth || img.width;
         let h = img.naturalHeight || img.height;
         if (w > maxDim || h > maxDim) {
@@ -201,15 +203,32 @@ export async function uploadMasterLogoToStorage(file: File): Promise<UploadResul
         ctx.imageSmoothingQuality = 'high';
         ctx.drawImage(img, 0, 0, w, h);
 
-        const pngDataUrl = canvas.toDataURL('image/png');
+        // Compact transparent WebP for fallback (< 700 KB safely under Firestore 1 MB limit)
+        let compactUrl = canvas.toDataURL('image/webp', 0.85);
+        if (!compactUrl.startsWith('data:image/webp') || compactUrl.length > 750000) {
+          const smallCanvas = document.createElement('canvas');
+          const scale = Math.min(1, 500 / Math.max(w, h));
+          smallCanvas.width = Math.max(1, Math.round(w * scale));
+          smallCanvas.height = Math.max(1, Math.round(h * scale));
+          const sCtx = smallCanvas.getContext('2d');
+          if (sCtx) {
+            sCtx.clearRect(0, 0, smallCanvas.width, smallCanvas.height);
+            sCtx.drawImage(canvas, 0, 0, smallCanvas.width, smallCanvas.height);
+            const webpSmall = smallCanvas.toDataURL('image/webp', 0.8);
+            compactUrl = webpSmall.startsWith('data:image/webp')
+              ? webpSmall
+              : smallCanvas.toDataURL('image/png');
+          }
+        }
+
         canvas.toBlob(
           (b) => {
             if (b) {
-              resolve({ blob: b, dataUrl: pngDataUrl, width: w, height: h });
+              resolve({ blob: b, fallbackDataUrl: compactUrl, width: w, height: h });
             } else {
-              fetch(pngDataUrl)
+              fetch(compactUrl)
                 .then((r) => r.blob())
-                .then((fb) => resolve({ blob: fb, dataUrl: pngDataUrl, width: w, height: h }))
+                .then((fb) => resolve({ blob: fb, fallbackDataUrl: compactUrl, width: w, height: h }))
                 .catch(reject);
             }
           },
@@ -251,9 +270,9 @@ export async function uploadMasterLogoToStorage(file: File): Promise<UploadResul
       height,
     };
   } catch (err: any) {
-    console.warn('Master logo Storage upload failed, using transparent PNG fallback:', err?.message);
+    console.warn('Master logo Storage upload failed, using compact transparent fallback:', err?.message);
     return {
-      url: dataUrl,
+      url: fallbackDataUrl,
       isCloudStorage: false,
       name: file.name,
       sizeKb,

@@ -7,14 +7,14 @@ import {
   AlertTriangle,
   Sliders,
   Layers,
-  Eye,
   Loader2,
-  Stamp,
   CheckCircle2,
   Eraser,
-  Plus,
   Trash2,
   ArrowLeftRight,
+  Save,
+  Stamp,
+  Move,
 } from 'lucide-react';
 import { WatermarkSettings, WatermarkPosition } from '../../types';
 import {
@@ -25,7 +25,7 @@ import {
   renderProcessedProductImage,
 } from '../../services/watermarkProcessor';
 import { uploadImageToStorage, uploadProcessedBlobToStorage } from '../../services/storageService';
-import { saveProcessedWatermarkRecord } from '../../services/firestoreDataService';
+import { saveProcessedWatermarkRecord, saveWatermarkSettings } from '../../services/firestoreDataService';
 
 export interface WatermarkReviewItemState {
   id: string;
@@ -46,17 +46,27 @@ interface WatermarkReviewModalProps {
   files: File[];
   settings: WatermarkSettings;
   folder?: string;
+  onSettingsSaved?: (updated: WatermarkSettings) => void;
   onCancel: () => void;
   onComplete: (approvedUrls: string[]) => void;
 }
 
 type CompareMode = 'side-by-side' | 'split' | 'original' | 'processed';
 
+const POSITION_OPTIONS: Array<{ value: WatermarkPosition; label: string }> = [
+  { value: 'bottom-right', label: 'Bottom Right' },
+  { value: 'bottom-left', label: 'Bottom Left' },
+  { value: 'top-right', label: 'Top Right' },
+  { value: 'top-left', label: 'Top Left' },
+  { value: 'custom', label: 'Custom' },
+];
+
 export const WatermarkReviewModal: React.FC<WatermarkReviewModalProps> = ({
   isOpen,
   files,
   settings,
   folder = 'products',
+  onSettingsSaved,
   onCancel,
   onComplete,
 }) => {
@@ -64,13 +74,15 @@ export const WatermarkReviewModal: React.FC<WatermarkReviewModalProps> = ({
   const [activeIndex, setActiveIndex] = useState(0);
   const [compareMode, setCompareMode] = useState<CompareMode>('side-by-side');
   const [splitPercent, setSplitPercent] = useState(50);
-  const [showManualAdjust, setShowManualAdjust] = useState(false);
   const [isDrawingBox, setIsDrawingBox] = useState(false);
   const [drawStart, setDrawStart] = useState<{ x: number; y: number } | null>(null);
   const [drawCurrent, setDrawCurrent] = useState<{ x: number; y: number } | null>(null);
   const [isBatchSaving, setIsBatchSaving] = useState(false);
+  const [savingDefaults, setSavingDefaults] = useState(false);
+  const [defaultSavedMsg, setDefaultSavedMsg] = useState('');
 
   const originalBoxRef = useRef<HTMLDivElement | null>(null);
+  const processedBoxRef = useRef<HTMLDivElement | null>(null);
   const isMountedRef = useRef(true);
 
   useEffect(() => {
@@ -80,7 +92,6 @@ export const WatermarkReviewModal: React.FC<WatermarkReviewModalProps> = ({
     };
   }, []);
 
-  // Initialize queue & run background batch processing whenever modal opens with files
   useEffect(() => {
     if (!isOpen || files.length === 0) return;
 
@@ -96,7 +107,7 @@ export const WatermarkReviewModal: React.FC<WatermarkReviewModalProps> = ({
 
     setItems(initialItems);
     setActiveIndex(0);
-    setShowManualAdjust(false);
+    setDefaultSavedMsg('');
 
     let cancelled = false;
 
@@ -187,10 +198,31 @@ export const WatermarkReviewModal: React.FC<WatermarkReviewModalProps> = ({
     }
   };
 
+  const handleSaveAsDefaultSettings = async () => {
+    try {
+      setSavingDefaults(true);
+      setDefaultSavedMsg('');
+      const saved = await saveWatermarkSettings({
+        ...settings,
+        ...activeItem.localSettings,
+        logoUrl: settings.logoUrl,
+        logoName: settings.logoName,
+        logoWidth: settings.logoWidth,
+        logoHeight: settings.logoHeight,
+      });
+      if (onSettingsSaved) onSettingsSaved(saved);
+      setDefaultSavedMsg('Saved as default for future uploads.');
+    } catch (err: any) {
+      updateItem(activeIndex, { errorMsg: err?.message || 'Failed to save default settings' });
+    } finally {
+      setSavingDefaults(false);
+    }
+  };
+
   // Manual rectangle drawing on Original Preview to mark old watermark
-  const getRelativePointer = (clientX: number, clientY: number) => {
-    if (!originalBoxRef.current) return { x: 0, y: 0 };
-    const rect = originalBoxRef.current.getBoundingClientRect();
+  const getRelativePointer = (el: HTMLDivElement | null, clientX: number, clientY: number) => {
+    if (!el) return { x: 0, y: 0 };
+    const rect = el.getBoundingClientRect();
     return {
       x: Math.max(0, Math.min(1, (clientX - rect.left) / rect.width)),
       y: Math.max(0, Math.min(1, (clientY - rect.top) / rect.height)),
@@ -221,7 +253,7 @@ export const WatermarkReviewModal: React.FC<WatermarkReviewModalProps> = ({
       bbox: { x, y, w, h },
       confidence: 1,
       zoneLabel: 'Manual Selection',
-      reason: 'ॲडमिनने स्वतः निवडलेला जुना वॉटरमार्क भाग',
+      reason: 'Manually selected old watermark area',
       isUncertain: false,
       selectedForRemoval: true,
       isManual: true,
@@ -233,7 +265,19 @@ export const WatermarkReviewModal: React.FC<WatermarkReviewModalProps> = ({
     handleRegenerate(activeIndex, updatedItem);
   };
 
-  // Upload approved image & save metadata reference
+  const handleClickCustomPosition = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (activeItem.localSettings.position !== 'custom') return;
+    const pt = getRelativePointer(processedBoxRef.current, e.clientX, e.clientY);
+    const nextSettings: WatermarkSettings = {
+      ...activeItem.localSettings,
+      customX: Math.round(pt.x * 100),
+      customY: Math.round(pt.y * 100),
+    };
+    const updatedItem = { ...activeItem, localSettings: nextSettings };
+    updateItem(activeIndex, { localSettings: nextSettings });
+    handleRegenerate(activeIndex, updatedItem);
+  };
+
   const saveSingleApprovedItem = async (idx: number, useOriginalInstead = false): Promise<string | null> => {
     const item = items[idx];
     if (!item) return null;
@@ -254,7 +298,6 @@ export const WatermarkReviewModal: React.FC<WatermarkReviewModalProps> = ({
         });
         finalUrl = uploadRes.url;
 
-        // Store processed image reference in Firestore asynchronously
         saveProcessedWatermarkRecord({
           id: `wm_${Date.now()}_${idx}`,
           originalName: item.file.name,
@@ -277,7 +320,7 @@ export const WatermarkReviewModal: React.FC<WatermarkReviewModalProps> = ({
     } catch (err: any) {
       updateItem(idx, {
         status: 'ready',
-        errorMsg: err?.message || 'अपलोड करताना त्रुटी आली',
+        errorMsg: err?.message || 'Failed to upload image',
       });
       return null;
     }
@@ -319,68 +362,68 @@ export const WatermarkReviewModal: React.FC<WatermarkReviewModalProps> = ({
   const approvedCount = items.filter((i) => i.status === 'approved').length;
 
   return (
-    <div className="fixed inset-0 z-[60] bg-black/75 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
-      <div className="bg-[#FAF8F5] text-[#29231F] w-full max-w-6xl rounded-2xl shadow-2xl border border-[#D5C9B8] overflow-hidden my-4 flex flex-col max-h-[94vh]">
+    <div className="fixed inset-0 z-[60] bg-black/60 flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
+      <div className="bg-white text-slate-900 w-full max-w-6xl rounded-xl shadow-2xl border border-slate-200 overflow-hidden my-4 flex flex-col max-h-[94vh]">
         {/* Header */}
-        <div className="px-5 py-3.5 bg-[#3C0015] text-[#F3F0EA] flex items-center justify-between border-b border-[#A37B30]/40 flex-shrink-0">
+        <div className="px-5 py-3.5 bg-slate-900 text-white flex items-center justify-between flex-shrink-0">
           <div>
-            <h3 className="font-serif text-base sm:text-lg font-bold text-[#E0C068] flex items-center gap-2">
-              <Stamp className="w-4 h-4 text-[#E0C068]" />
-              वॉटरमार्क प्रिव्ह्यू व मंजुरी (Image Preview &amp; Approval)
+            <h3 className="text-base font-semibold flex items-center gap-2">
+              <Stamp className="w-4 h-4 text-slate-300" />
+              Watermark Preview &amp; Approval
             </h3>
-            <p className="text-[11px] text-[#E8DCC4]/80">
-              फोटो तपासून जुना वॉटरमार्क काढा आणि अधिकृत WLJ लोगो लावून सेव्ह करा • {readyCount}/{items.length} तयार
+            <p className="text-xs text-slate-300">
+              Customize logo watermark, review before/after, remove old watermarks if needed, and approve ({readyCount}/{items.length} ready)
             </p>
           </div>
           <button
             type="button"
             onClick={onCancel}
-            className="p-1.5 rounded-full hover:bg-white/10 text-white/80 hover:text-white cursor-pointer"
+            className="p-1.5 rounded-lg hover:bg-slate-800 text-slate-300 hover:text-white cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        {/* Batch Queue Strip (when 2+ images uploaded) */}
+        {/* Batch Queue Strip */}
         {items.length > 1 && (
-          <div className="px-5 py-2.5 bg-[#F2EDE4] border-b border-[#D5C9B8] flex items-center gap-2 overflow-x-auto flex-shrink-0">
-            <span className="text-[11px] font-bold text-[#3C0015] whitespace-nowrap mr-1">
-              बॅच रांग ({approvedCount}/{items.length} पूर्ण):
+          <div className="px-5 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center gap-2 overflow-x-auto flex-shrink-0">
+            <span className="text-xs font-medium text-slate-700 whitespace-nowrap mr-1">
+              Batch ({approvedCount}/{items.length} approved):
             </span>
             {items.map((it, idx) => (
               <button
                 key={it.id}
                 type="button"
                 onClick={() => setActiveIndex(idx)}
-                className={`flex items-center gap-2 px-2.5 py-1.5 rounded-xl border text-left transition-all flex-shrink-0 cursor-pointer ${
+                className={`flex items-center gap-2 px-2.5 py-1.5 rounded-lg border text-left transition-colors flex-shrink-0 cursor-pointer ${
                   idx === activeIndex
-                    ? 'bg-[#3C0015] text-[#E0C068] border-[#3C0015] shadow-xs'
-                    : 'bg-white text-[#29231F] border-[#D5C9B8] hover:border-[#A37B30]'
+                    ? 'bg-slate-900 text-white border-slate-900'
+                    : 'bg-white text-slate-700 border-slate-200 hover:border-slate-400'
                 }`}
               >
                 <img
                   src={it.rendered?.previewUrl || it.originalUrl}
                   alt={it.file.name}
-                  className="w-7 h-9 rounded object-cover border border-white/30"
+                  className="w-7 h-9 rounded object-cover border border-slate-200"
                 />
                 <div className="max-w-[110px]">
-                  <div className="text-[10px] font-semibold truncate">{it.file.name}</div>
-                  <div className="text-[9px] opacity-80 flex items-center gap-1">
+                  <div className="text-[11px] font-medium truncate">{it.file.name}</div>
+                  <div className="text-[10px] opacity-80 flex items-center gap-1">
                     {it.status === 'queued' && (
                       <>
                         <Loader2 className="w-2.5 h-2.5 animate-spin" />
-                        प्रक्रिया सुरू...
+                        Processing...
                       </>
                     )}
-                    {it.status === 'ready' && 'तपासणीसाठी तयार'}
-                    {it.status === 'regenerating' && 'पुन्हा तयार होत आहे...'}
-                    {it.status === 'saving' && 'सेव्ह होत आहे...'}
+                    {it.status === 'ready' && 'Ready'}
+                    {it.status === 'regenerating' && 'Updating...'}
+                    {it.status === 'saving' && 'Saving...'}
                     {it.status === 'approved' && (
-                      <span className="text-emerald-400 font-bold flex items-center gap-0.5">
-                        <CheckCircle2 className="w-2.5 h-2.5" /> मंजूर
+                      <span className="text-emerald-400 font-semibold flex items-center gap-0.5">
+                        <CheckCircle2 className="w-2.5 h-2.5" /> Approved
                       </span>
                     )}
-                    {it.status === 'error' && <span className="text-red-400">त्रुटी</span>}
+                    {it.status === 'error' && <span className="text-red-400">Error</span>}
                   </div>
                 </div>
               </button>
@@ -389,28 +432,28 @@ export const WatermarkReviewModal: React.FC<WatermarkReviewModalProps> = ({
         )}
 
         {/* Main Body */}
-        <div className="p-4 sm:p-5 overflow-y-auto flex-1 grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <div className="p-4 sm:p-5 overflow-y-auto flex-1 grid grid-cols-1 lg:grid-cols-12 gap-5 bg-slate-50">
           {/* LEFT: Visual Comparison Stage (7 cols) */}
           <div className="lg:col-span-7 space-y-3">
             {/* View Mode Selector */}
-            <div className="flex flex-wrap items-center justify-between gap-2 bg-white p-2 rounded-xl border border-[#D5C9B8]">
+            <div className="flex flex-wrap items-center justify-between gap-2 bg-white p-2 rounded-lg border border-slate-200">
               <div className="flex flex-wrap items-center gap-1">
                 {(
                   [
-                    { id: 'side-by-side', label: 'आधी व नंतर (Side-by-Side)' },
-                    { id: 'split', label: 'स्लायडर तुलना (Compare)' },
-                    { id: 'original', label: 'मूळ फोटो (Original)' },
-                    { id: 'processed', label: 'अंतिम फोटो (Processed)' },
+                    { id: 'side-by-side', label: 'Before & After' },
+                    { id: 'split', label: 'Split Slider' },
+                    { id: 'original', label: 'Original' },
+                    { id: 'processed', label: 'Processed' },
                   ] as Array<{ id: CompareMode; label: string }>
                 ).map((m) => (
                   <button
                     key={m.id}
                     type="button"
                     onClick={() => setCompareMode(m.id)}
-                    className={`px-2.5 py-1 rounded-lg text-[11px] font-medium transition-colors cursor-pointer ${
+                    className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer ${
                       compareMode === m.id
-                        ? 'bg-[#3C0015] text-[#E0C068] font-bold'
-                        : 'text-[#5A4D41] hover:bg-[#FAF8F5]'
+                        ? 'bg-slate-900 text-white'
+                        : 'text-slate-600 hover:bg-slate-100'
                     }`}
                   >
                     {m.label}
@@ -419,50 +462,47 @@ export const WatermarkReviewModal: React.FC<WatermarkReviewModalProps> = ({
               </div>
 
               {activeItem.analysis && (
-                <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-[#FAF0D8] text-[#3C0015] font-bold border border-[#D7B95F]/50">
+                <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200">
                   {activeItem.analysis.width}×{activeItem.analysis.height} ({activeItem.analysis.aspectRatioLabel})
                 </span>
               )}
             </div>
 
-            {/* Preview Canvas Area */}
+            {/* Preview Area */}
             {activeItem.status === 'queued' ? (
-              <div className="h-[420px] bg-white rounded-2xl border border-[#D5C9B8] flex flex-col items-center justify-center space-y-3">
-                <Loader2 className="w-8 h-8 text-[#8B2131] animate-spin" />
-                <p className="text-xs font-serif font-bold text-[#3C0015]">
-                  फोटो विश्लेषण आणि वॉटरमार्क प्रक्रिया सुरू आहे...
-                </p>
-                <p className="text-[11px] text-[#7A6B5D]">
-                  जुना लोगो शोधला जात आहे व दागिन्यांचे तपशील सुरक्षित ठेवले जात आहेत
+              <div className="h-[420px] bg-white rounded-xl border border-slate-200 flex flex-col items-center justify-center space-y-2">
+                <Loader2 className="w-7 h-7 text-slate-700 animate-spin" />
+                <p className="text-sm font-medium text-slate-800">Processing image...</p>
+                <p className="text-xs text-slate-500">
+                  Analyzing old watermarks and preserving original quality
                 </p>
               </div>
             ) : (
-              <div className="bg-white p-3 rounded-2xl border border-[#D5C9B8] shadow-xs">
-                {/* SIDE BY SIDE */}
+              <div className="bg-white p-3 rounded-xl border border-slate-200">
                 {compareMode === 'side-by-side' && (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    {/* Original with Detection Boxes + Manual Draw */}
-                    <div className="space-y-1.5">
-                      <div className="flex items-center justify-between text-[11px] font-bold text-[#5A4D41]">
-                        <span>मूळ फोटो (Original)</span>
-                        <span className="text-[10px] text-[#8B2131] font-normal">
-                          जुना लोगो काढण्यासाठी बॉक्स ड्रॅग करू शकता
+                    {/* Original */}
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between text-xs font-medium text-slate-700">
+                        <span>Original</span>
+                        <span className="text-[10px] text-slate-500">
+                          Drag box to erase old mark
                         </span>
                       </div>
                       <div
                         ref={originalBoxRef}
                         onMouseDown={(e) => {
-                          const pt = getRelativePointer(e.clientX, e.clientY);
+                          const pt = getRelativePointer(originalBoxRef.current, e.clientX, e.clientY);
                           setIsDrawingBox(true);
                           setDrawStart(pt);
                           setDrawCurrent(pt);
                         }}
                         onMouseMove={(e) => {
                           if (!isDrawingBox) return;
-                          setDrawCurrent(getRelativePointer(e.clientX, e.clientY));
+                          setDrawCurrent(getRelativePointer(originalBoxRef.current, e.clientX, e.clientY));
                         }}
                         onMouseUp={handleFinishDrawManualBox}
-                        className="relative w-full aspect-[9/16] max-h-[430px] mx-auto rounded-xl overflow-hidden bg-[#1F000B] border border-[#D5C9B8] cursor-crosshair select-none"
+                        className="relative w-full aspect-[9/16] max-h-[430px] mx-auto rounded-lg overflow-hidden bg-slate-900 border border-slate-200 cursor-crosshair select-none"
                       >
                         <img
                           src={activeItem.originalUrl}
@@ -470,7 +510,6 @@ export const WatermarkReviewModal: React.FC<WatermarkReviewModalProps> = ({
                           className="w-full h-full object-contain pointer-events-none"
                         />
 
-                        {/* Detected & Manual Region Overlays */}
                         {activeItem.regions.map((reg) => (
                           <div
                             key={reg.id}
@@ -494,7 +533,6 @@ export const WatermarkReviewModal: React.FC<WatermarkReviewModalProps> = ({
                           </div>
                         ))}
 
-                        {/* Active manual drag rectangle */}
                         {isDrawingBox && drawStart && drawCurrent && (
                           <div
                             style={{
@@ -503,27 +541,38 @@ export const WatermarkReviewModal: React.FC<WatermarkReviewModalProps> = ({
                               width: `${Math.abs(drawCurrent.x - drawStart.x) * 100}%`,
                               height: `${Math.abs(drawCurrent.y - drawStart.y) * 100}%`,
                             }}
-                            className="absolute border-2 border-[#E0C068] bg-[#E0C068]/25 pointer-events-none"
+                            className="absolute border-2 border-amber-400 bg-amber-400/25 pointer-events-none"
                           />
                         )}
                       </div>
                     </div>
 
-                    {/* Processed Image */}
-                    <div className="space-y-1.5">
-                      <div className="flex items-center justify-between text-[11px] font-bold text-[#3C0015]">
-                        <span>प्रक्रिया केलेला फोटो (Processed)</span>
+                    {/* Processed */}
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between text-xs font-medium text-slate-900">
+                        <span>Processed Preview</span>
                         {activeItem.rendered && (
-                          <span className="text-[10px] font-mono text-[#7A6B5D] font-normal">
+                          <span className="text-[11px] font-mono text-slate-500">
                             {activeItem.rendered.sizeKb} KB
                           </span>
                         )}
                       </div>
-                      <div className="relative w-full aspect-[9/16] max-h-[430px] mx-auto rounded-xl overflow-hidden bg-[#1F000B] border border-[#D7B95F]">
+                      <div
+                        ref={processedBoxRef}
+                        onClick={handleClickCustomPosition}
+                        title={
+                          activeItem.localSettings.position === 'custom'
+                            ? 'Click anywhere to move watermark'
+                            : undefined
+                        }
+                        className={`relative w-full aspect-[9/16] max-h-[430px] mx-auto rounded-lg overflow-hidden bg-slate-900 border border-slate-300 ${
+                          activeItem.localSettings.position === 'custom' ? 'cursor-crosshair' : ''
+                        }`}
+                      >
                         {activeItem.status === 'regenerating' ? (
-                          <div className="w-full h-full flex flex-col items-center justify-center text-[#E0C068] gap-2">
-                            <Loader2 className="w-7 h-7 animate-spin" />
-                            <span className="text-xs">पुन्हा प्रक्रिया सुरू...</span>
+                          <div className="w-full h-full flex flex-col items-center justify-center text-white gap-2">
+                            <Loader2 className="w-6 h-6 animate-spin" />
+                            <span className="text-xs">Updating preview...</span>
                           </div>
                         ) : (
                           <img
@@ -537,10 +586,9 @@ export const WatermarkReviewModal: React.FC<WatermarkReviewModalProps> = ({
                   </div>
                 )}
 
-                {/* SPLIT BEFORE/AFTER COMPARISON */}
                 {compareMode === 'split' && (
                   <div className="space-y-2.5">
-                    <div className="relative w-full max-w-[300px] aspect-[9/16] mx-auto rounded-xl overflow-hidden bg-[#1F000B] border-2 border-[#D7B95F] select-none">
+                    <div className="relative w-full max-w-[300px] aspect-[9/16] mx-auto rounded-lg overflow-hidden bg-slate-900 border border-slate-300 select-none">
                       <img
                         src={activeItem.rendered?.previewUrl || activeItem.originalUrl}
                         alt="After"
@@ -558,17 +606,17 @@ export const WatermarkReviewModal: React.FC<WatermarkReviewModalProps> = ({
                       </div>
                       <div
                         style={{ left: `${splitPercent}%` }}
-                        className="absolute inset-y-0 w-0.5 bg-[#E0C068] shadow-[0_0_8px_#000] pointer-events-none"
+                        className="absolute inset-y-0 w-0.5 bg-white shadow pointer-events-none"
                       >
-                        <div className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 w-7 h-7 rounded-full bg-[#3C0015] border-2 border-[#E0C068] text-[#E0C068] flex items-center justify-center shadow">
+                        <div className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 w-7 h-7 rounded-full bg-slate-900 border-2 border-white text-white flex items-center justify-center shadow">
                           <ArrowLeftRight className="w-3.5 h-3.5" />
                         </div>
                       </div>
-                      <span className="absolute top-2 left-2 px-2 py-0.5 rounded bg-black/70 text-white text-[9px]">
-                        आधी (Before)
+                      <span className="absolute top-2 left-2 px-2 py-0.5 rounded bg-black/75 text-white text-[10px]">
+                        Before
                       </span>
-                      <span className="absolute top-2 right-2 px-2 py-0.5 rounded bg-[#3C0015]/90 text-[#E0C068] text-[9px]">
-                        नंतर (After)
+                      <span className="absolute top-2 right-2 px-2 py-0.5 rounded bg-slate-900/90 text-white text-[10px]">
+                        After
                       </span>
                     </div>
                     <input
@@ -577,14 +625,13 @@ export const WatermarkReviewModal: React.FC<WatermarkReviewModalProps> = ({
                       max={100}
                       value={splitPercent}
                       onChange={(e) => setSplitPercent(Number(e.target.value))}
-                      className="w-full max-w-[300px] mx-auto block accent-[#3C0015] cursor-pointer"
+                      className="w-full max-w-[300px] mx-auto block accent-slate-900 cursor-pointer"
                     />
                   </div>
                 )}
 
-                {/* SINGLE ORIGINAL OR PROCESSED */}
                 {(compareMode === 'original' || compareMode === 'processed') && (
-                  <div className="relative w-full max-w-[310px] aspect-[9/16] mx-auto rounded-xl overflow-hidden bg-[#1F000B] border border-[#D5C9B8]">
+                  <div className="relative w-full max-w-[310px] aspect-[9/16] mx-auto rounded-lg overflow-hidden bg-slate-900 border border-slate-200">
                     <img
                       src={
                         compareMode === 'original'
@@ -600,19 +647,18 @@ export const WatermarkReviewModal: React.FC<WatermarkReviewModalProps> = ({
             )}
           </div>
 
-          {/* RIGHT: Detection Analysis, Manual Adjustments & Approval (5 cols) */}
-          <div className="lg:col-span-5 space-y-4">
-            {/* Official Logo Duplicate Guard Alert */}
+          {/* RIGHT: Watermark Controls, Old Watermark Detection & Approval (5 cols) */}
+          <div className="lg:col-span-5 space-y-3.5">
             {activeItem.analysis?.officialLogoMatch.detected && (
-              <div className="p-3.5 rounded-xl bg-blue-50 border border-blue-200 text-blue-900 space-y-2">
-                <div className="flex items-start gap-2 text-xs font-bold">
+              <div className="p-3 rounded-lg bg-blue-50 border border-blue-200 text-blue-900 space-y-1.5">
+                <div className="flex items-start gap-2 text-xs font-semibold">
                   <ShieldCheck className="w-4 h-4 text-blue-600 flex-shrink-0 mt-0.5" />
                   <span>
-                    या फोटोवर अधिकृत WLJ लोगो आधीपासूनच आढळला ({activeItem.analysis.officialLogoMatch.zoneLabel} •{' '}
+                    Official logo already detected ({activeItem.analysis.officialLogoMatch.zoneLabel} •{' '}
                     {Math.round(activeItem.analysis.officialLogoMatch.confidence * 100)}%)
                   </span>
                 </div>
-                <label className="flex items-center gap-2 text-[11px] cursor-pointer">
+                <label className="flex items-center gap-2 text-xs cursor-pointer">
                   <input
                     type="checkbox"
                     checked={!activeItem.applyOfficialLogo}
@@ -622,103 +668,28 @@ export const WatermarkReviewModal: React.FC<WatermarkReviewModalProps> = ({
                       updateItem(activeIndex, { applyOfficialLogo: nextApply });
                       handleRegenerate(activeIndex, updated);
                     }}
-                    className="rounded text-blue-700"
+                    className="rounded"
                   />
-                  <span>डुप्लिकेट लोगो टाळा (नवीन लोगो पुन्हा लावू नका)</span>
+                  <span>Prevent duplicate watermark</span>
                 </label>
               </div>
             )}
 
-            {/* Jewellery Protection Warning */}
             {activeItem.analysis?.placementOverlapsJewellery && activeItem.applyOfficialLogo && (
-              <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-start gap-2">
+              <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-start gap-2">
                 <AlertTriangle className="w-4 h-4 text-amber-600 flex-shrink-0 mt-0.5" />
                 <span>{activeItem.analysis.jewelleryCoverageWarning}</span>
               </div>
             )}
 
-            {/* Detected Old Watermarks Card */}
-            <div className="bg-white p-4 rounded-xl border border-[#D5C9B8] space-y-3">
-              <div className="flex items-center justify-between border-b border-[#E5DFD5] pb-2">
-                <h4 className="text-xs font-serif font-bold text-[#3C0015] flex items-center gap-1.5">
-                  <Eraser className="w-3.5 h-3.5 text-[#8B2131]" />
-                  जुना वॉटरमार्क शोध (Existing Watermark Detection)
+            {/* Watermark Customisation Controls */}
+            <div className="bg-white p-4 rounded-xl border border-slate-200 space-y-3">
+              <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+                <h4 className="text-xs font-semibold text-slate-900 flex items-center gap-1.5">
+                  <Sliders className="w-3.5 h-3.5 text-slate-600" />
+                  Watermark Settings
                 </h4>
-                <span className="text-[10px] px-2 py-0.5 rounded bg-[#FAF8F5] border border-[#E5DFD5] font-mono">
-                  {activeItem.regions.length} आढळले
-                </span>
-              </div>
-
-              {activeItem.regions.length === 0 ? (
-                <p className="text-[11px] text-[#7A6B5D] leading-relaxed">
-                  कोपऱ्यांमध्ये कोणताही जुना बाह्य वॉटरमार्क आढळला नाही. आवश्यक असल्यास मूळ फोटोवर माऊस ड्रॅग करून स्वतः भाग निवडू शकता.
-                </p>
-              ) : (
-                <div className="space-y-2 max-h-44 overflow-y-auto pr-1">
-                  {activeItem.regions.map((reg) => (
-                    <div
-                      key={reg.id}
-                      className={`p-2.5 rounded-lg border text-xs space-y-1 ${
-                        reg.isUncertain
-                          ? 'bg-amber-50/70 border-amber-300'
-                          : 'bg-[#FAF8F5] border-[#E5DFD5]'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <label className="flex items-center gap-2 cursor-pointer font-semibold text-[#29231F]">
-                          <input
-                            type="checkbox"
-                            checked={reg.selectedForRemoval}
-                            onChange={() => handleToggleRegion(reg.id)}
-                            className="rounded text-[#3C0015]"
-                          />
-                          <span>{reg.zoneLabel}</span>
-                          {reg.isUncertain && (
-                            <span className="text-[9.5px] px-1.5 py-0.5 rounded bg-amber-200 text-amber-950 font-bold">
-                              खात्री करा (Uncertain)
-                            </span>
-                          )}
-                        </label>
-                        {reg.isManual && (
-                          <button
-                            type="button"
-                            onClick={() => handleRemoveManualRegion(reg.id)}
-                            className="text-red-600 hover:text-red-800 p-0.5 cursor-pointer"
-                            title="बॉक्स काढा"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        )}
-                      </div>
-                      <p className="text-[10.5px] text-[#7A6B5D] pl-5">{reg.reason}</p>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              <button
-                type="button"
-                onClick={() => handleRegenerate(activeIndex)}
-                disabled={activeItem.status === 'queued' || activeItem.status === 'regenerating'}
-                className="w-full py-2 px-3 rounded-xl bg-[#FAF0D8] hover:bg-[#F3E2BA] text-[#3C0015] border border-[#D7B95F] text-xs font-serif font-bold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
-              >
-                <RefreshCw className={`w-3.5 h-3.5 ${activeItem.status === 'regenerating' ? 'animate-spin' : ''}`} />
-                पुन्हा तयार करा (Regenerate Preview)
-              </button>
-            </div>
-
-            {/* Manual Watermark Adjustment Accordion */}
-            <div className="bg-white p-4 rounded-xl border border-[#D5C9B8] space-y-3">
-              <div className="flex items-center justify-between">
-                <button
-                  type="button"
-                  onClick={() => setShowManualAdjust(!showManualAdjust)}
-                  className="text-xs font-serif font-bold text-[#3C0015] flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Sliders className="w-3.5 h-3.5 text-[#8B2131]" />
-                  <span>लोगो आकार व जागा बदला (Manual Adjustment)</span>
-                </button>
-                <label className="flex items-center gap-1.5 text-[11px] cursor-pointer">
+                <label className="flex items-center gap-1.5 text-xs cursor-pointer">
                   <input
                     type="checkbox"
                     checked={activeItem.applyOfficialLogo}
@@ -728,134 +699,275 @@ export const WatermarkReviewModal: React.FC<WatermarkReviewModalProps> = ({
                       updateItem(activeIndex, { applyOfficialLogo: e.target.checked });
                       handleRegenerate(activeIndex, updated);
                     }}
-                    className="rounded text-[#3C0015]"
+                    className="rounded"
                   />
-                  <span>WLJ लोगो लावा</span>
+                  <span>Apply Logo</span>
                 </label>
               </div>
 
-              {showManualAdjust && (
-                <div className="pt-2 border-t border-[#E5DFD5] space-y-3 animate-in fade-in duration-150">
-                  <div className="grid grid-cols-3 gap-1.5">
-                    {(
-                      ['bottom-right', 'bottom-left', 'top-right', 'top-left', 'custom'] as WatermarkPosition[]
-                    ).map((pos) => (
-                      <button
-                        key={pos}
-                        type="button"
-                        onClick={() => {
-                          const nextSettings = { ...activeItem.localSettings, position: pos };
-                          updateItem(activeIndex, { localSettings: nextSettings });
-                        }}
-                        className={`py-1 px-2 rounded-lg text-[10px] border cursor-pointer ${
-                          activeItem.localSettings.position === pos
-                            ? 'bg-[#3C0015] text-[#E0C068] border-[#3C0015] font-bold'
-                            : 'bg-[#FAF8F5] text-[#5A4D41] border-[#D5C9B8]'
-                        }`}
-                      >
-                        {pos}
-                      </button>
-                    ))}
-                  </div>
+              {/* Position */}
+              <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5">
+                {POSITION_OPTIONS.map((pos) => (
+                  <button
+                    key={pos.value}
+                    type="button"
+                    onClick={() => {
+                      const nextSettings = { ...activeItem.localSettings, position: pos.value };
+                      updateItem(activeIndex, { localSettings: nextSettings });
+                    }}
+                    className={`py-1.5 px-1.5 rounded-md text-[11px] border cursor-pointer ${
+                      activeItem.localSettings.position === pos.value
+                        ? 'bg-slate-900 text-white border-slate-900 font-medium'
+                        : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-slate-400'
+                    }`}
+                  >
+                    {pos.label}
+                  </button>
+                ))}
+              </div>
 
-                  <div>
-                    <div className="flex justify-between text-[11px] mb-0.5">
-                      <span>आकार (Size)</span>
-                      <span className="font-mono font-bold">{activeItem.localSettings.sizePercent}%</span>
+              {/* Size & Opacity */}
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <div className="flex justify-between text-[11px] text-slate-600 mb-0.5">
+                    <span>Size</span>
+                    <span className="font-mono font-semibold text-slate-900">
+                      {activeItem.localSettings.sizePercent}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={6}
+                    max={45}
+                    value={activeItem.localSettings.sizePercent}
+                    onChange={(e) =>
+                      updateItem(activeIndex, {
+                        localSettings: {
+                          ...activeItem.localSettings,
+                          sizePercent: Number(e.target.value),
+                        },
+                      })
+                    }
+                    className="w-full accent-slate-900 cursor-pointer"
+                  />
+                </div>
+
+                <div>
+                  <div className="flex justify-between text-[11px] text-slate-600 mb-0.5">
+                    <span>Opacity</span>
+                    <span className="font-mono font-semibold text-slate-900">
+                      {activeItem.localSettings.opacity}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    value={activeItem.localSettings.opacity}
+                    onChange={(e) =>
+                      updateItem(activeIndex, {
+                        localSettings: {
+                          ...activeItem.localSettings,
+                          opacity: Number(e.target.value),
+                        },
+                      })
+                    }
+                    className="w-full accent-slate-900 cursor-pointer"
+                  />
+                </div>
+              </div>
+
+              {/* Horizontal & Vertical Offset / Custom Position */}
+              {activeItem.localSettings.position === 'custom' ? (
+                <div className="space-y-1.5 p-2.5 rounded-lg bg-slate-50 border border-slate-200">
+                  <div className="flex items-center justify-between text-[11px] text-slate-600">
+                    <span className="flex items-center gap-1 font-medium text-slate-800">
+                      <Move className="w-3 h-3" />
+                      Custom Position
+                    </span>
+                    <span>Click on Processed Preview</span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <span className="text-[10px] text-slate-600">
+                        Horizontal X: {activeItem.localSettings.customX}%
+                      </span>
+                      <input
+                        type="range"
+                        min={5}
+                        max={95}
+                        value={activeItem.localSettings.customX}
+                        onChange={(e) =>
+                          updateItem(activeIndex, {
+                            localSettings: {
+                              ...activeItem.localSettings,
+                              customX: Number(e.target.value),
+                            },
+                          })
+                        }
+                        className="w-full accent-slate-900"
+                      />
                     </div>
-                    <input
-                      type="range"
-                      min={6}
-                      max={45}
-                      value={activeItem.localSettings.sizePercent}
-                      onChange={(e) =>
-                        updateItem(activeIndex, {
-                          localSettings: {
-                            ...activeItem.localSettings,
-                            sizePercent: Number(e.target.value),
-                          },
-                        })
-                      }
-                      className="w-full accent-[#3C0015]"
-                    />
+                    <div>
+                      <span className="text-[10px] text-slate-600">
+                        Vertical Y: {activeItem.localSettings.customY}%
+                      </span>
+                      <input
+                        type="range"
+                        min={5}
+                        max={95}
+                        value={activeItem.localSettings.customY}
+                        onChange={(e) =>
+                          updateItem(activeIndex, {
+                            localSettings: {
+                              ...activeItem.localSettings,
+                              customY: Number(e.target.value),
+                            },
+                          })
+                        }
+                        className="w-full accent-slate-900"
+                      />
+                    </div>
                   </div>
-
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <div className="flex justify-between text-[11px] mb-0.5">
-                      <span>पारदर्शकता (Opacity)</span>
-                      <span className="font-mono font-bold">{activeItem.localSettings.opacity}%</span>
+                    <div className="flex justify-between text-[11px] text-slate-600 mb-0.5">
+                      <span>Horizontal Offset</span>
+                      <span className="font-mono font-semibold text-slate-900">
+                        {activeItem.localSettings.offsetX}%
+                      </span>
                     </div>
                     <input
                       type="range"
                       min={0}
-                      max={100}
-                      value={activeItem.localSettings.opacity}
+                      max={25}
+                      value={activeItem.localSettings.offsetX}
                       onChange={(e) =>
                         updateItem(activeIndex, {
                           localSettings: {
                             ...activeItem.localSettings,
-                            opacity: Number(e.target.value),
+                            offsetX: Number(e.target.value),
                           },
                         })
                       }
-                      className="w-full accent-[#3C0015]"
+                      className="w-full accent-slate-900 cursor-pointer"
                     />
                   </div>
-
-                  {activeItem.localSettings.position === 'custom' && (
-                    <div className="grid grid-cols-2 gap-2">
-                      <div>
-                        <span className="text-[10px]">X: {activeItem.localSettings.customX}%</span>
-                        <input
-                          type="range"
-                          min={5}
-                          max={95}
-                          value={activeItem.localSettings.customX}
-                          onChange={(e) =>
-                            updateItem(activeIndex, {
-                              localSettings: {
-                                ...activeItem.localSettings,
-                                customX: Number(e.target.value),
-                              },
-                            })
-                          }
-                          className="w-full accent-[#3C0015]"
-                        />
-                      </div>
-                      <div>
-                        <span className="text-[10px]">Y: {activeItem.localSettings.customY}%</span>
-                        <input
-                          type="range"
-                          min={5}
-                          max={95}
-                          value={activeItem.localSettings.customY}
-                          onChange={(e) =>
-                            updateItem(activeIndex, {
-                              localSettings: {
-                                ...activeItem.localSettings,
-                                customY: Number(e.target.value),
-                              },
-                            })
-                          }
-                          className="w-full accent-[#3C0015]"
-                        />
-                      </div>
+                  <div>
+                    <div className="flex justify-between text-[11px] text-slate-600 mb-0.5">
+                      <span>Vertical Offset</span>
+                      <span className="font-mono font-semibold text-slate-900">
+                        {activeItem.localSettings.offsetY}%
+                      </span>
                     </div>
-                  )}
+                    <input
+                      type="range"
+                      min={0}
+                      max={25}
+                      value={activeItem.localSettings.offsetY}
+                      onChange={(e) =>
+                        updateItem(activeIndex, {
+                          localSettings: {
+                            ...activeItem.localSettings,
+                            offsetY: Number(e.target.value),
+                          },
+                        })
+                      }
+                      className="w-full accent-slate-900 cursor-pointer"
+                    />
+                  </div>
+                </div>
+              )}
 
-                  <button
-                    type="button"
-                    onClick={() => handleRegenerate(activeIndex)}
-                    className="w-full py-1.5 rounded-lg bg-[#3C0015] text-[#E0C068] text-[11px] font-bold cursor-pointer"
-                  >
-                    बदल लागू करा (Apply &amp; Regenerate)
-                  </button>
+              <div className="flex items-center gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => handleRegenerate(activeIndex)}
+                  disabled={activeItem.status === 'queued' || activeItem.status === 'regenerating'}
+                  className="flex-1 py-2 px-3 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-900 text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${activeItem.status === 'regenerating' ? 'animate-spin' : ''}`} />
+                  Regenerate Preview
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSaveAsDefaultSettings}
+                  disabled={savingDefaults}
+                  className="py-2 px-3 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                >
+                  <Save className="w-3.5 h-3.5" />
+                  {savingDefaults ? 'Saving...' : 'Save as Default'}
+                </button>
+              </div>
+              {defaultSavedMsg && (
+                <p className="text-[11px] text-emerald-700 font-medium">{defaultSavedMsg}</p>
+              )}
+            </div>
+
+            {/* Existing / Old Watermark Detection */}
+            <div className="bg-white p-4 rounded-xl border border-slate-200 space-y-2.5">
+              <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+                <h4 className="text-xs font-semibold text-slate-900 flex items-center gap-1.5">
+                  <Eraser className="w-3.5 h-3.5 text-slate-600" />
+                  Old Watermark Detection
+                </h4>
+                <span className="text-[11px] px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-mono">
+                  {activeItem.regions.length} detected
+                </span>
+              </div>
+
+              {activeItem.regions.length === 0 ? (
+                <p className="text-xs text-slate-500">
+                  No external watermark detected. You can drag a box on the Original image to manually erase an old watermark.
+                </p>
+              ) : (
+                <div className="space-y-2 max-h-36 overflow-y-auto pr-1">
+                  {activeItem.regions.map((reg) => (
+                    <div
+                      key={reg.id}
+                      className={`p-2 rounded-lg border text-xs space-y-0.5 ${
+                        reg.isUncertain
+                          ? 'bg-amber-50 border-amber-200'
+                          : 'bg-slate-50 border-slate-200'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <label className="flex items-center gap-2 cursor-pointer font-medium text-slate-800">
+                          <input
+                            type="checkbox"
+                            checked={reg.selectedForRemoval}
+                            onChange={() => handleToggleRegion(reg.id)}
+                            className="rounded"
+                          />
+                          <span>{reg.zoneLabel}</span>
+                          {reg.isUncertain && (
+                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-200 text-amber-900 font-semibold">
+                              Confirm
+                            </span>
+                          )}
+                        </label>
+                        {reg.isManual && (
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveManualRegion(reg.id)}
+                            className="text-red-600 hover:text-red-800 p-0.5 cursor-pointer"
+                            title="Remove box"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-slate-500 pl-5">{reg.reason}</p>
+                    </div>
+                  ))}
                 </div>
               )}
             </div>
 
             {activeItem.errorMsg && (
-              <div className="p-2.5 bg-red-50 border border-red-200 text-red-700 text-xs rounded-xl">
+              <div className="p-2.5 bg-red-50 border border-red-200 text-red-700 text-xs rounded-lg">
                 {activeItem.errorMsg}
               </div>
             )}
@@ -871,17 +983,17 @@ export const WatermarkReviewModal: React.FC<WatermarkReviewModalProps> = ({
                   isBatchSaving
                 }
                 onClick={() => handleApproveCurrent(false)}
-                className="w-full py-3 px-4 rounded-xl bg-[#3C0015] hover:bg-[#500018] text-[#E0C068] text-xs font-serif font-bold tracking-wider uppercase shadow-md flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                className="w-full py-2.5 px-4 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
               >
                 {activeItem.status === 'saving' ? (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin" />
-                    क्लाऊडवर सेव्ह होत आहे...
+                    Saving to Cloud...
                   </>
                 ) : (
                   <>
                     <Check className="w-4 h-4" />
-                    मंजूर करा व सेव्ह करा (Approve &amp; Save)
+                    Approve &amp; Save
                   </>
                 )}
               </button>
@@ -891,14 +1003,14 @@ export const WatermarkReviewModal: React.FC<WatermarkReviewModalProps> = ({
                   type="button"
                   disabled={isBatchSaving}
                   onClick={handleApproveAllReady}
-                  className="w-full py-2.5 px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-serif font-bold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                  className="w-full py-2.5 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
                 >
                   {isBatchSaving ? (
                     <Loader2 className="w-4 h-4 animate-spin" />
                   ) : (
                     <Layers className="w-4 h-4" />
                   )}
-                  सर्व {items.length} फोटो एकदम मंजूर व सेव्ह करा
+                  Approve &amp; Save All ({items.length})
                 </button>
               )}
 
@@ -907,16 +1019,16 @@ export const WatermarkReviewModal: React.FC<WatermarkReviewModalProps> = ({
                   type="button"
                   disabled={activeItem.status === 'saving' || isBatchSaving}
                   onClick={() => handleApproveCurrent(true)}
-                  className="flex-1 py-2 px-3 rounded-xl border border-[#D5C9B8] bg-white hover:bg-[#FAF8F5] text-[11px] font-medium text-[#5A4D41] cursor-pointer"
+                  className="flex-1 py-2 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 cursor-pointer"
                 >
-                  मूळ फोटो तसाच वापरा (Skip Watermark)
+                  Use Original (Skip Watermark)
                 </button>
                 <button
                   type="button"
                   onClick={onCancel}
-                  className="py-2 px-4 rounded-xl border border-red-200 bg-red-50 hover:bg-red-100 text-[11px] font-medium text-red-700 cursor-pointer"
+                  className="py-2 px-4 rounded-lg border border-red-200 bg-red-50 hover:bg-red-100 text-xs font-medium text-red-700 cursor-pointer"
                 >
-                  रद्द करा
+                  Cancel
                 </button>
               </div>
             </div>

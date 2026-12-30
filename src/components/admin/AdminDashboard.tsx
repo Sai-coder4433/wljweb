@@ -6,7 +6,6 @@ import {
   Image as ImageIcon,
   MessageSquareQuote,
   TrendingUp,
-  Database,
   Plus,
   Search,
   ExternalLink,
@@ -15,20 +14,15 @@ import {
   Edit,
   CheckCircle2,
   XCircle,
-  RefreshCw,
-  ShieldCheck,
-  Star,
-  Layers,
   ArrowRight,
   KeyRound,
-  Lock,
   Settings,
   Camera,
-  UploadCloud,
   ArrowUp,
   ArrowDown,
   GripVertical,
   Stamp,
+  Star,
 } from 'lucide-react';
 import {
   Product,
@@ -36,9 +30,7 @@ import {
   Testimonial,
   DailyRates,
   CategoryItem,
-  Language,
   WatermarkSettings,
-  ProcessedWatermarkRecord,
 } from '../../types';
 import {
   saveProduct,
@@ -56,16 +48,13 @@ import {
   seedHeroSlidesBatch,
   seedTestimonialsBatch,
   seedCategoriesBatch,
-  DEFAULT_WATERMARK_SETTINGS,
   getCachedWatermarkSettings,
   subscribeWatermarkSettings,
-  subscribeProcessedWatermarkRecords,
 } from '../../services/firestoreDataService';
 import { uploadImageToStorage } from '../../services/storageService';
 import { PRODUCTS, CATEGORIES } from '../../data/jewelleryData';
 import { doesProductMatchCategory } from '../../utils/categoryMatcher';
 import { DEFAULT_HERO_SLIDES, DEFAULT_TESTIMONIALS, DEFAULT_RATES } from '../../data/initialData';
-import { BrandLogo } from '../BrandLogo';
 import { AdminProductModal } from './AdminProductModal';
 import { AdminCategoryModal } from './AdminCategoryModal';
 import { AdminHeroModal } from './AdminHeroModal';
@@ -85,7 +74,15 @@ interface AdminDashboardProps {
   firebaseConnected?: boolean;
 }
 
-type TabType = 'overview' | 'products' | 'categories' | 'hero' | 'testimonials' | 'rates' | 'watermark' | 'settings';
+type TabType =
+  | 'overview'
+  | 'products'
+  | 'categories'
+  | 'hero'
+  | 'testimonials'
+  | 'rates'
+  | 'watermark'
+  | 'settings';
 
 export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   products,
@@ -95,7 +92,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   rates,
   onExitToStore,
   onLogout,
-  firebaseConnected = true,
 }) => {
   const [activeTab, setActiveTab] = useState<TabType>('overview');
 
@@ -135,26 +131,18 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [draggedCategoryId, setDraggedCategoryId] = useState<string | null>(null);
   const [dragOverCategoryId, setDragOverCategoryId] = useState<string | null>(null);
 
-  // Persistent Logo & Watermark Settings state (synced with Firestore + localStorage)
+  // Persistent Logo & Watermark Settings state
   const [watermarkSettings, setWatermarkSettings] = useState<WatermarkSettings>(() =>
     getCachedWatermarkSettings()
   );
-  const [processedWatermarkRecords, setProcessedWatermarkRecords] = useState<
-    ProcessedWatermarkRecord[]
-  >([]);
 
   useEffect(() => {
     const unsubWatermark = subscribeWatermarkSettings(
       (ws) => setWatermarkSettings(ws),
       () => {}
     );
-    const unsubLogs = subscribeProcessedWatermarkRecords(
-      (records) => setProcessedWatermarkRecords(records),
-      () => {}
-    );
     return () => {
       unsubWatermark();
-      unsubLogs();
     };
   }, []);
 
@@ -224,7 +212,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       showToast(toastLabel);
     } catch (err: any) {
       console.error(err);
-      showToast('क्रम बदलताना त्रुटी: ' + (err.message || 'त्रुटी'));
+      showToast('Error updating order: ' + (err.message || 'Error'));
     } finally {
       setIsReordering(false);
     }
@@ -241,7 +229,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       currentItem.id,
       targetItem.id,
       updateProductsOrder,
-      `क्रम बदलला: ${currentItem.marathiName}`
+      `Order updated: ${currentItem.name || currentItem.marathiName}`
     );
   };
 
@@ -258,7 +246,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       sourceId,
       targetProductId,
       updateProductsOrder,
-      `क्रम बदलला: ${sourceItem.marathiName}`
+      `Order updated: ${sourceItem.name || sourceItem.marathiName}`
     );
   };
 
@@ -273,7 +261,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       currentCat.id,
       targetCat.id,
       updateCategoriesOrder,
-      `कॅटेगरी क्रम बदलला: ${currentCat.marathiName}`
+      `Category order updated: ${currentCat.name}`
     );
   };
 
@@ -290,7 +278,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       sourceId,
       targetCategoryId,
       updateCategoriesOrder,
-      `कॅटेगरी क्रम बदलला: ${sourceCat.marathiName}`
+      `Category order updated: ${sourceCat.name}`
     );
   };
 
@@ -337,7 +325,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       }
     }
 
-    showToast(`दागिना सेव्ह झाला: ${product.marathiName}`);
+    showToast(`Product saved: ${product.name || product.marathiName}`);
   };
 
   const handleQuickAddSubcategory = async (categoryId: string, subName: string) => {
@@ -354,7 +342,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           s.name.toLowerCase() === trimmed.toLowerCase()
       )
     ) {
-      showToast(`'${trimmed}' हा उपवर्ग आधीपासूनच या कॅटेगरीमध्ये आहे.`);
+      showToast(`'${trimmed}' already exists in this category.`);
       return;
     }
 
@@ -375,35 +363,35 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     };
 
     await saveCategory(updatedCat);
-    showToast(`उपवर्ग जोडला: ${trimmed} ➔ ${cat.marathiName}`);
+    showToast(`Subcategory added: ${trimmed}`);
   };
 
   const handleUploadSubcategoryPhoto = async (cat: CategoryItem, subId: string, file: File) => {
     try {
-      showToast('उपवर्ग फोटो क्लाऊड स्टोरेजवर अपलोड होत आहे...');
+      showToast('Uploading subcategory image...');
       const res = await uploadImageToStorage(file, 'subcategories');
       const updatedSubs = (cat.subcategories || []).map((s) =>
         s.id === subId ? { ...s, image: res.url } : s
       );
       await saveCategory({ ...cat, subcategories: updatedSubs });
-      showToast('उपवर्ग फोटो क्लाऊड स्टोरेजवर सेव्ह झाला!');
+      showToast('Subcategory image saved.');
     } catch (err: any) {
       console.error(err);
-      showToast('फोटो अपलोड करताना त्रुटी: ' + (err.message || 'त्रुटी'));
+      showToast('Upload error: ' + (err.message || 'Error'));
     }
   };
 
   const handleDeleteProduct = async (id: string, name: string) => {
-    if (window.confirm(`तुम्हाला खात्री आहे का की तुम्ही हा दागिना हटवू इच्छिता?\n${name}`)) {
+    if (window.confirm(`Delete this product?\n${name}`)) {
       await deleteProduct(id);
-      showToast(`दागिना हटवला: ${name}`);
+      showToast(`Product deleted: ${name}`);
     }
   };
 
   const handleToggleStock = async (product: Product) => {
     const updated = { ...product, inStock: !product.inStock };
     await saveProduct(updated);
-    showToast(`${product.marathiName} स्टॉक अपडेट: ${updated.inStock ? 'उपलब्ध' : 'अनुपलब्ध'}`);
+    showToast(`${product.name}: ${updated.inStock ? 'In Stock' : 'Out of Stock'}`);
   };
 
   // Category CRUD
@@ -413,73 +401,70 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         ? cat.order
         : categories.reduce((max, c, i) => Math.max(max, Number(c.order ?? i + 1)), 0) + 1;
     await saveCategory({ ...cat, order: nextOrder });
-    showToast(`कॅटेगरी सेव्ह झाली: ${cat.marathiName}`);
+    showToast(`Category saved: ${cat.name}`);
   };
 
   const handleDeleteCategory = async (id: string, name: string) => {
-    if (window.confirm(`तुम्हाला खात्री आहे का की तुम्ही ही कॅटेगरी हटवू इच्छिता?\n${name}`)) {
+    if (window.confirm(`Delete this category?\n${name}`)) {
       await deleteCategory(id);
-      showToast(`कॅटेगरी हटवली: ${name}`);
+      showToast(`Category deleted: ${name}`);
     }
   };
 
   // Hero CRUD
   const handleSaveHeroSlide = async (slide: HeroSlide) => {
     await saveHeroSlide(slide);
-    showToast('हिरो बॅनर स्लाइड सेव्ह झाली!');
+    showToast('Hero banner saved.');
   };
 
   const handleDeleteHeroSlide = async (id: string | number) => {
-    if (window.confirm('तुम्हाला ही हिरो स्लाइड हटवायची आहे का?')) {
+    if (window.confirm('Delete this hero banner?')) {
       await deleteHeroSlide(id);
-      showToast('हिरो बॅनर स्लाइड हटवली.');
+      showToast('Hero banner deleted.');
     }
   };
 
   // Testimonial CRUD
   const handleSaveTestimonial = async (testi: Testimonial) => {
     await saveTestimonial(testi);
-    showToast(`ग्राहक अभिप्राय सेव्ह झाला: ${testi.nameMr}`);
+    showToast(`Review saved: ${testi.nameEn || testi.nameMr}`);
   };
 
   const handleDeleteTestimonial = async (id: string | number, name: string) => {
-    if (window.confirm(`तुम्हाला हा अभिप्राय हटवायचा आहे का?\n${name}`)) {
+    if (window.confirm(`Delete this review?\n${name}`)) {
       await deleteTestimonial(id);
-      showToast('अभिप्राय हटवला.');
+      showToast('Review deleted.');
     }
   };
 
   // Rates CRUD
   const handleSaveRates = async (updatedRates: DailyRates) => {
     await updateDailyRates(updatedRates);
-    showToast('आजचे सोने-चांदी भाव अपडेट झाले!');
+    showToast('Gold and silver rates updated.');
   };
 
   // PIN Change Handler
   const handleChangePin = (e: React.FormEvent) => {
     e.preventDefault();
     if (newPin.trim().length < 4) {
-      setPinChangeMsg('पिन किमान ४ अक्षरांचा किंवा अंकांचा असावा.');
+      setPinChangeMsg('PIN must be at least 4 characters.');
       return;
     }
     localStorage.setItem('wlj_admin_custom_pin', newPin.trim());
-    setPinChangeMsg('सुरक्षा पिन यशस्वीरित्या बदलला!');
+    setPinChangeMsg('PIN updated.');
     setTimeout(() => {
       setIsPinModalOpen(false);
       setPinChangeMsg('');
       setNewPin('');
-      showToast('नवीन सुरक्षा पिन सेट झाला आहे.');
-    }, 1200);
+      showToast('New PIN saved.');
+    }, 1000);
   };
 
   // Reseed all data
   const handleReseedAll = async () => {
-    if (
-      !window.confirm(
-        'तुम्हाला मूळ उत्पादने, कॅटेगरीज, हिरो बॅनर आणि ग्राहक अभिप्राय पुन्हा क्लाऊडवर सिंक करायचे आहेत का?'
-      )
-    )
+    if (!window.confirm('Restore default products, categories, banners, and reviews to cloud?')) {
       return;
+    }
 
     try {
       setIsSeeding(true);
@@ -488,157 +473,148 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       await seedHeroSlidesBatch(DEFAULT_HERO_SLIDES);
       await seedTestimonialsBatch(DEFAULT_TESTIMONIALS);
       await updateDailyRates(DEFAULT_RATES);
-      showToast('🎉 सर्व मूळ डेटा यशस्वीरित्या क्लाऊडवर सिंक झाला!');
+      showToast('Default data restored.');
     } catch (err: any) {
       console.error(err);
-      showToast('डेटा सिंक करताना अडचण आली: ' + err.message);
+      showToast('Restore failed: ' + err.message);
     } finally {
       setIsSeeding(false);
     }
   };
 
   return (
-    <div className="min-h-screen bg-[#F8F6F2] text-[#29231F] flex flex-col font-sans selection:bg-[#3C0015] selection:text-white">
-      
+    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col font-sans">
       {/* Toast Notification */}
       {toastMessage && (
-        <div className="fixed bottom-6 right-6 z-50 bg-[#3C0015] text-[#E0C068] border border-[#A37B30] px-5 py-3 rounded-xl shadow-2xl flex items-center gap-2 text-xs font-serif tracking-wider animate-in fade-in duration-300">
-          <CheckCircle2 className="w-4 h-4 text-[#E0C068]" />
+        <div className="fixed bottom-6 right-6 z-50 bg-slate-900 text-white px-4 py-2.5 rounded-lg shadow-lg flex items-center gap-2 text-xs font-medium">
+          <CheckCircle2 className="w-4 h-4 text-emerald-400" />
           <span>{toastMessage}</span>
         </div>
       )}
 
-      {/* Top Navbar */}
-      <header className="sticky top-0 z-40 bg-[#1F000B] text-[#F3F0EA] border-b border-[#A37B30]/40 shadow-md">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
-          
-          {/* Logo & Portal Title */}
-          <div className="flex items-center gap-3">
-            <BrandLogo size="sm" variant="maroon" showSubtitle={true} />
-            <div className="h-6 w-px bg-[#A37B30]/40 hidden sm:block" />
-            <div className="hidden sm:block">
-              <span className="text-xs font-serif tracking-wider uppercase text-[#E0C068] font-bold block">
-                प्रशासकीय नियंत्रण कक्ष
-              </span>
-              <span className="text-[10px] text-[#E8DCC4]/60 tracking-widest uppercase">
-                ADMIN PORTAL • REALTIME SYNC
-              </span>
-            </div>
+      {/* Simple Top Header */}
+      <header className="sticky top-0 z-40 bg-white border-b border-slate-200">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <span className="font-semibold text-sm sm:text-base text-slate-900">
+              Wafgaonkar Laxmi Jewellers
+            </span>
+            <span className="text-xs px-2 py-0.5 rounded bg-slate-100 text-slate-600 font-medium">
+              Admin Panel
+            </span>
           </div>
 
-          {/* Action buttons */}
-          <div className="flex items-center gap-2 sm:gap-3">
+          <div className="flex items-center gap-2">
             <button
               onClick={() => setActiveTab('settings')}
-              title="सिस्टम सेटिंग्ज व पासवर्ड"
-              className={`px-2.5 py-1.5 rounded-lg text-xs flex items-center gap-1.5 transition-colors cursor-pointer ${
+              className={`px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 cursor-pointer ${
                 activeTab === 'settings'
-                  ? 'bg-[#E0C068] text-[#1F000B] font-bold'
-                  : 'bg-white/5 hover:bg-white/10 text-white/80'
+                  ? 'bg-slate-900 text-white'
+                  : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
               }`}
             >
-              <Settings className="w-3.5 h-3.5 text-[#E0C068]" />
-              <span className="hidden sm:inline">सिस्टम सेटिंग्ज</span>
+              <Settings className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Settings</span>
             </button>
 
             <button
               onClick={onExitToStore}
-              className="px-3.5 py-1.5 rounded-lg bg-[#3C0015] hover:bg-[#500018] text-[#E0C068] text-xs font-serif tracking-wider border border-[#A37B30]/50 transition-colors flex items-center gap-1.5 cursor-pointer"
+              className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium flex items-center gap-1.5 cursor-pointer"
             >
               <ExternalLink className="w-3.5 h-3.5" />
-              <span>संकेतस्थळ पहा</span>
+              <span>View Website</span>
             </button>
 
             <button
               onClick={onLogout}
-              title="लॉगआउट"
-              className="p-1.5 rounded-lg hover:bg-white/10 text-white/70 hover:text-white transition-colors cursor-pointer"
+              title="Logout"
+              className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500 hover:text-slate-900 cursor-pointer"
             >
               <LogOut className="w-4 h-4" />
             </button>
           </div>
         </div>
 
-        {/* Clean Navigation Tabs Bar */}
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 flex overflow-x-auto space-x-1 border-t border-[#A37B30]/20 scrollbar-none">
+        {/* Clean Navigation Tabs */}
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 flex overflow-x-auto space-x-1 border-t border-slate-100 scrollbar-none">
           <button
             onClick={() => setActiveTab('overview')}
-            className={`py-3 px-3.5 text-xs font-serif tracking-wider uppercase whitespace-nowrap flex items-center gap-2 border-b-2 transition-all cursor-pointer ${
+            className={`py-2.5 px-3 text-xs font-medium whitespace-nowrap flex items-center gap-1.5 border-b-2 cursor-pointer ${
               activeTab === 'overview'
-                ? 'border-[#E0C068] text-[#E0C068] font-bold bg-white/5'
-                : 'border-transparent text-[#E8DCC4]/70 hover:text-white'
+                ? 'border-slate-900 text-slate-900'
+                : 'border-transparent text-slate-500 hover:text-slate-800'
             }`}
           >
             <LayoutDashboard className="w-3.5 h-3.5" />
-            डॅशबोर्ड
+            Dashboard
           </button>
 
           <button
             onClick={() => setActiveTab('products')}
-            className={`py-3 px-3.5 text-xs font-serif tracking-wider uppercase whitespace-nowrap flex items-center gap-2 border-b-2 transition-all cursor-pointer ${
+            className={`py-2.5 px-3 text-xs font-medium whitespace-nowrap flex items-center gap-1.5 border-b-2 cursor-pointer ${
               activeTab === 'products'
-                ? 'border-[#E0C068] text-[#E0C068] font-bold bg-white/5'
-                : 'border-transparent text-[#E8DCC4]/70 hover:text-white'
+                ? 'border-slate-900 text-slate-900'
+                : 'border-transparent text-slate-500 hover:text-slate-800'
             }`}
           >
             <Gem className="w-3.5 h-3.5" />
-            दागिने ({products.length})
+            Products ({products.length})
           </button>
 
           <button
             onClick={() => setActiveTab('categories')}
-            className={`py-3 px-3.5 text-xs font-serif tracking-wider uppercase whitespace-nowrap flex items-center gap-2 border-b-2 transition-all cursor-pointer ${
+            className={`py-2.5 px-3 text-xs font-medium whitespace-nowrap flex items-center gap-1.5 border-b-2 cursor-pointer ${
               activeTab === 'categories'
-                ? 'border-[#E0C068] text-[#E0C068] font-bold bg-white/5'
-                : 'border-transparent text-[#E8DCC4]/70 hover:text-white'
+                ? 'border-slate-900 text-slate-900'
+                : 'border-transparent text-slate-500 hover:text-slate-800'
             }`}
           >
             <FolderPlus className="w-3.5 h-3.5" />
-            कॅटेगरी ({categories.length})
+            Categories ({categories.length})
           </button>
 
           <button
             onClick={() => setActiveTab('hero')}
-            className={`py-3 px-3.5 text-xs font-serif tracking-wider uppercase whitespace-nowrap flex items-center gap-2 border-b-2 transition-all cursor-pointer ${
+            className={`py-2.5 px-3 text-xs font-medium whitespace-nowrap flex items-center gap-1.5 border-b-2 cursor-pointer ${
               activeTab === 'hero'
-                ? 'border-[#E0C068] text-[#E0C068] font-bold bg-white/5'
-                : 'border-transparent text-[#E8DCC4]/70 hover:text-white'
+                ? 'border-slate-900 text-slate-900'
+                : 'border-transparent text-slate-500 hover:text-slate-800'
             }`}
           >
             <ImageIcon className="w-3.5 h-3.5" />
-            हिरो बॅनर ({heroSlides.length})
+            Banners ({heroSlides.length})
           </button>
 
           <button
             onClick={() => setActiveTab('testimonials')}
-            className={`py-3 px-3.5 text-xs font-serif tracking-wider uppercase whitespace-nowrap flex items-center gap-2 border-b-2 transition-all cursor-pointer ${
+            className={`py-2.5 px-3 text-xs font-medium whitespace-nowrap flex items-center gap-1.5 border-b-2 cursor-pointer ${
               activeTab === 'testimonials'
-                ? 'border-[#E0C068] text-[#E0C068] font-bold bg-white/5'
-                : 'border-transparent text-[#E8DCC4]/70 hover:text-white'
+                ? 'border-slate-900 text-slate-900'
+                : 'border-transparent text-slate-500 hover:text-slate-800'
             }`}
           >
             <MessageSquareQuote className="w-3.5 h-3.5" />
-            ग्राहक अभिप्राय ({testimonials.length})
+            Reviews ({testimonials.length})
           </button>
 
           <button
             onClick={() => setActiveTab('rates')}
-            className={`py-3 px-3.5 text-xs font-serif tracking-wider uppercase whitespace-nowrap flex items-center gap-2 border-b-2 transition-all cursor-pointer ${
+            className={`py-2.5 px-3 text-xs font-medium whitespace-nowrap flex items-center gap-1.5 border-b-2 cursor-pointer ${
               activeTab === 'rates'
-                ? 'border-[#E0C068] text-[#E0C068] font-bold bg-white/5'
-                : 'border-transparent text-[#E8DCC4]/70 hover:text-white'
+                ? 'border-slate-900 text-slate-900'
+                : 'border-transparent text-slate-500 hover:text-slate-800'
             }`}
           >
             <TrendingUp className="w-3.5 h-3.5" />
-            सोने-चांदी भाव
+            Gold Rates
           </button>
 
           <button
             onClick={() => setActiveTab('watermark')}
-            className={`py-3 px-3.5 text-xs font-serif tracking-wider uppercase whitespace-nowrap flex items-center gap-2 border-b-2 transition-all cursor-pointer ${
+            className={`py-2.5 px-3 text-xs font-medium whitespace-nowrap flex items-center gap-1.5 border-b-2 cursor-pointer ${
               activeTab === 'watermark'
-                ? 'border-[#E0C068] text-[#E0C068] font-bold bg-white/5'
-                : 'border-transparent text-[#E8DCC4]/70 hover:text-white'
+                ? 'border-slate-900 text-slate-900'
+                : 'border-transparent text-slate-500 hover:text-slate-800'
             }`}
           >
             <Stamp className="w-3.5 h-3.5" />
@@ -647,34 +623,28 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
           <button
             onClick={() => setActiveTab('settings')}
-            className={`py-3 px-3.5 text-xs font-serif tracking-wider uppercase whitespace-nowrap flex items-center gap-2 border-b-2 transition-all cursor-pointer ${
+            className={`py-2.5 px-3 text-xs font-medium whitespace-nowrap flex items-center gap-1.5 border-b-2 cursor-pointer ${
               activeTab === 'settings'
-                ? 'border-[#E0C068] text-[#E0C068] font-bold bg-white/5'
-                : 'border-transparent text-[#E8DCC4]/70 hover:text-white'
+                ? 'border-slate-900 text-slate-900'
+                : 'border-transparent text-slate-500 hover:text-slate-800'
             }`}
           >
             <Settings className="w-3.5 h-3.5" />
-            सिस्टम सेटिंग्ज
+            Settings
           </button>
         </div>
       </header>
 
-      {/* Main Content Viewport */}
+      {/* Main Content */}
       <main className="max-w-7xl mx-auto px-4 sm:px-6 py-6 w-full flex-grow">
-        
-        {/* ==============================================================
-            TAB 1: OVERVIEW DASHBOARD
-        ============================================================== */}
+        {/* TAB 1: OVERVIEW */}
         {activeTab === 'overview' && (
-          <div className="space-y-6 animate-in fade-in duration-200">
-            
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b border-[#D5C9B8]">
+          <div className="space-y-6">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
-                <h1 className="text-xl sm:text-2xl font-serif font-bold text-[#3C0015]">
-                  व्यवस्थापन फलक (Dashboard)
-                </h1>
-                <p className="text-xs text-[#7A6B5D] mt-0.5">
-                  फायरबेस रियल-टाइम क्लाऊड डेटाबेस सुरू आहे.
+                <h1 className="text-xl font-semibold text-slate-900">Dashboard</h1>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Manage products, categories, rates, and brand logo watermark.
                 </p>
               </div>
 
@@ -684,10 +654,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     setEditingCategory(null);
                     setIsCategoryModalOpen(true);
                   }}
-                  className="px-3.5 py-2 bg-white hover:bg-[#F3EFE9] text-[#3C0015] border border-[#D5C9B8] text-xs font-medium rounded-xl shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer"
+                  className="px-3.5 py-2 bg-white hover:bg-slate-50 text-slate-800 border border-slate-200 text-xs font-medium rounded-lg flex items-center gap-1.5 cursor-pointer"
                 >
-                  <FolderPlus className="w-3.5 h-3.5 text-[#8B2131]" />
-                  + नवीन कॅटेगरी
+                  <Plus className="w-3.5 h-3.5" />
+                  Add Category
                 </button>
 
                 <button
@@ -695,163 +665,93 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     setEditingProduct(null);
                     setIsProductModalOpen(true);
                   }}
-                  className="px-4 py-2 bg-[#3C0015] hover:bg-[#500018] text-[#F3F0EA] text-xs font-serif tracking-wider uppercase font-bold rounded-xl shadow transition-colors flex items-center gap-1.5 cursor-pointer"
+                  className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium rounded-lg flex items-center gap-1.5 cursor-pointer"
                 >
-                  <Plus className="w-4 h-4 text-[#E0C068]" />
-                  + नवीन दागिना
+                  <Plus className="w-4 h-4" />
+                  Add Product
                 </button>
               </div>
             </div>
 
-            {/* KPI Metric Summary Cards */}
-            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 sm:gap-4">
-              
-              {/* Card 1: Products */}
+            {/* Summary Cards */}
+            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
               <div
                 onClick={() => setActiveTab('products')}
-                className="bg-white p-4 rounded-xl border border-[#D5C9B8] shadow-xs hover:shadow-md transition-shadow cursor-pointer group"
+                className="bg-white p-4 rounded-xl border border-slate-200 hover:border-slate-300 cursor-pointer"
               >
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-serif uppercase tracking-wider text-[#7A6B5D]">
-                    एकूण दागिने
-                  </span>
-                  <div className="w-8 h-8 rounded-lg bg-[#F7EBEF] text-[#8B2131] flex items-center justify-center">
-                    <Gem className="w-4 h-4" />
-                  </div>
-                </div>
-                <div className="mt-2 text-2xl font-serif font-bold text-[#3C0015]">
-                  {products.length}
-                </div>
-                <div className="mt-1 text-[11px] text-emerald-700 font-medium">
-                  {products.filter((p) => p.inStock ?? true).length} स्टॉकमध्ये
+                <div className="text-xs text-slate-500">Products</div>
+                <div className="mt-1 text-2xl font-semibold text-slate-900">{products.length}</div>
+                <div className="mt-1 text-[11px] text-emerald-700">
+                  {products.filter((p) => p.inStock ?? true).length} in stock
                 </div>
               </div>
 
-              {/* Card 2: Categories */}
               <div
                 onClick={() => setActiveTab('categories')}
-                className="bg-white p-4 rounded-xl border border-[#D5C9B8] shadow-xs hover:shadow-md transition-shadow cursor-pointer group"
+                className="bg-white p-4 rounded-xl border border-slate-200 hover:border-slate-300 cursor-pointer"
               >
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-serif uppercase tracking-wider text-[#7A6B5D]">
-                    वर्गवारी (कॅटेगरी)
-                  </span>
-                  <div className="w-8 h-8 rounded-lg bg-[#FAF0D8] text-[#A37B30] flex items-center justify-center">
-                    <FolderPlus className="w-4 h-4" />
-                  </div>
-                </div>
-                <div className="mt-2 text-2xl font-serif font-bold text-[#3C0015]">
-                  {categories.length}
-                </div>
-                <div className="mt-1 text-[11px] text-[#A37B30] font-medium">
-                  सक्रिय कॅटेगरीज
-                </div>
+                <div className="text-xs text-slate-500">Categories</div>
+                <div className="mt-1 text-2xl font-semibold text-slate-900">{categories.length}</div>
+                <div className="mt-1 text-[11px] text-slate-500">Active categories</div>
               </div>
 
-              {/* Card 3: Hero Slides */}
               <div
                 onClick={() => setActiveTab('hero')}
-                className="bg-white p-4 rounded-xl border border-[#D5C9B8] shadow-xs hover:shadow-md transition-shadow cursor-pointer group"
+                className="bg-white p-4 rounded-xl border border-slate-200 hover:border-slate-300 cursor-pointer"
               >
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-serif uppercase tracking-wider text-[#7A6B5D]">
-                    हिरो बॅनर
-                  </span>
-                  <div className="w-8 h-8 rounded-lg bg-[#FAF0D8] text-[#A37B30] flex items-center justify-center">
-                    <ImageIcon className="w-4 h-4" />
-                  </div>
-                </div>
-                <div className="mt-2 text-2xl font-serif font-bold text-[#3C0015]">
-                  {heroSlides.length}
-                </div>
-                <div className="mt-1 text-[11px] text-[#7A6B5D]">
-                  होमपेज स्लाइडर
-                </div>
+                <div className="text-xs text-slate-500">Banners</div>
+                <div className="mt-1 text-2xl font-semibold text-slate-900">{heroSlides.length}</div>
+                <div className="mt-1 text-[11px] text-slate-500">Homepage slides</div>
               </div>
 
-              {/* Card 4: Reviews */}
               <div
                 onClick={() => setActiveTab('testimonials')}
-                className="bg-white p-4 rounded-xl border border-[#D5C9B8] shadow-xs hover:shadow-md transition-shadow cursor-pointer group"
+                className="bg-white p-4 rounded-xl border border-slate-200 hover:border-slate-300 cursor-pointer"
               >
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-serif uppercase tracking-wider text-[#7A6B5D]">
-                    ग्राहक अभिप्राय
-                  </span>
-                  <div className="w-8 h-8 rounded-lg bg-[#E8F0FE] text-blue-700 flex items-center justify-center">
-                    <MessageSquareQuote className="w-4 h-4" />
-                  </div>
-                </div>
-                <div className="mt-2 text-2xl font-serif font-bold text-[#3C0015]">
-                  {testimonials.length}
-                </div>
-                <div className="mt-1 text-[11px] text-amber-600 font-medium flex items-center gap-1">
-                  <Star className="w-3 h-3 fill-amber-500 text-amber-500" />
-                  <span>५.० स्टार रेटिंग</span>
-                </div>
+                <div className="text-xs text-slate-500">Reviews</div>
+                <div className="mt-1 text-2xl font-semibold text-slate-900">{testimonials.length}</div>
+                <div className="mt-1 text-[11px] text-slate-500">Customer reviews</div>
               </div>
 
-              {/* Card 5: Gold 24K */}
               <div
                 onClick={() => setIsRatesModalOpen(true)}
-                className="bg-white p-4 rounded-xl border border-[#D5C9B8] shadow-xs hover:shadow-md transition-shadow cursor-pointer group"
+                className="bg-white p-4 rounded-xl border border-slate-200 hover:border-slate-300 cursor-pointer"
               >
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-serif uppercase tracking-wider text-[#7A6B5D]">
-                    २४K सोने भाव
-                  </span>
-                  <div className="w-8 h-8 rounded-lg bg-[#FEF3C7] text-amber-700 flex items-center justify-center">
-                    <TrendingUp className="w-4 h-4" />
-                  </div>
-                </div>
-                <div className="mt-2 text-xl font-serif font-bold text-[#8B2131]">
+                <div className="text-xs text-slate-500">24K Gold (10g)</div>
+                <div className="mt-1 text-xl font-semibold text-slate-900">
                   ₹{(rates.gold24K_10g || 76850).toLocaleString('en-IN')}
                 </div>
-                <div className="mt-1 text-[11px] text-[#7A6B5D]">
-                  २२K: ₹{(rates.gold22K_10g || 70395).toLocaleString('en-IN')}
+                <div className="mt-1 text-[11px] text-slate-500">
+                  22K: ₹{(rates.gold22K_10g || 70395).toLocaleString('en-IN')}
                 </div>
               </div>
 
-              {/* Card 6: System Settings */}
               <div
-                onClick={() => setActiveTab('settings')}
-                className="bg-white p-4 rounded-xl border border-[#D5C9B8] shadow-xs hover:shadow-md transition-shadow cursor-pointer group"
+                onClick={() => setActiveTab('watermark')}
+                className="bg-white p-4 rounded-xl border border-slate-200 hover:border-slate-300 cursor-pointer"
               >
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-serif uppercase tracking-wider text-[#7A6B5D]">
-                    सिस्टम सेटिंग्ज
-                  </span>
-                  <div className="w-8 h-8 rounded-lg bg-[#FAF8F5] text-[#3C0015] flex items-center justify-center">
-                    <Settings className="w-4 h-4" />
-                  </div>
+                <div className="text-xs text-slate-500">Brand Logo</div>
+                <div className="mt-1 text-base font-semibold text-slate-900">
+                  {watermarkSettings.logoUrl ? 'Uploaded' : 'Not Set'}
                 </div>
-                <div className="mt-2 text-xl font-serif font-bold text-[#3C0015]">
-                  सुरक्षा & डेटा
-                </div>
-                <div className="mt-1 text-[11px] text-[#A37B30] font-medium">
-                  पासवर्ड व दालन
-                </div>
+                <div className="mt-1 text-[11px] text-slate-500">Watermark Settings</div>
               </div>
             </div>
 
-            {/* Simple Quick Action Grid */}
+            {/* Quick Actions */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
               <button
                 onClick={() => {
                   setEditingProduct(null);
                   setIsProductModalOpen(true);
                 }}
-                className="p-4 rounded-xl border border-[#E5DFD5] bg-white hover:bg-[#FAF8F5] text-left transition-colors flex items-center justify-between group cursor-pointer shadow-xs"
+                className="p-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-left flex items-center justify-between cursor-pointer"
               >
                 <div>
-                  <div className="font-serif font-bold text-xs text-[#3C0015] group-hover:text-[#8B2131]">
-                    + नवीन दागिना जोडा
-                  </div>
-                  <div className="text-[11px] text-[#7A6B5D] mt-0.5">
-                    गॅलरीतून फोटो व वजन
-                  </div>
+                  <div className="font-semibold text-xs text-slate-900">+ Add Product</div>
+                  <div className="text-[11px] text-slate-500 mt-0.5">Upload &amp; watermark photos</div>
                 </div>
-                <ArrowRight className="w-4 h-4 text-[#A37B30] group-hover:translate-x-1 transition-transform" />
+                <ArrowRight className="w-4 h-4 text-slate-400" />
               </button>
 
               <button
@@ -859,17 +759,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   setEditingCategory(null);
                   setIsCategoryModalOpen(true);
                 }}
-                className="p-4 rounded-xl border border-[#E5DFD5] bg-white hover:bg-[#FAF8F5] text-left transition-colors flex items-center justify-between group cursor-pointer shadow-xs"
+                className="p-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-left flex items-center justify-between cursor-pointer"
               >
                 <div>
-                  <div className="font-serif font-bold text-xs text-[#3C0015] group-hover:text-[#8B2131]">
-                    + नवीन कॅटेगरी जोडा
-                  </div>
-                  <div className="text-[11px] text-[#7A6B5D] mt-0.5">
-                    कंबरपट्टा, मंगळसूत्र, हार इ.
-                  </div>
+                  <div className="font-semibold text-xs text-slate-900">+ Add Category</div>
+                  <div className="text-[11px] text-slate-500 mt-0.5">Create &amp; organize</div>
                 </div>
-                <ArrowRight className="w-4 h-4 text-[#A37B30] group-hover:translate-x-1 transition-transform" />
+                <ArrowRight className="w-4 h-4 text-slate-400" />
               </button>
 
               <button
@@ -877,66 +773,52 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   setEditingHeroSlide(null);
                   setIsHeroModalOpen(true);
                 }}
-                className="p-4 rounded-xl border border-[#E5DFD5] bg-white hover:bg-[#FAF8F5] text-left transition-colors flex items-center justify-between group cursor-pointer shadow-xs"
+                className="p-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-left flex items-center justify-between cursor-pointer"
               >
                 <div>
-                  <div className="font-serif font-bold text-xs text-[#3C0015] group-hover:text-[#8B2131]">
-                    + नवीन हिरो बॅनर जोडा
-                  </div>
-                  <div className="text-[11px] text-[#7A6B5D] mt-0.5">
-                    होमपेज स्लाइडर फोटो
-                  </div>
+                  <div className="font-semibold text-xs text-slate-900">+ Add Banner</div>
+                  <div className="text-[11px] text-slate-500 mt-0.5">Homepage slider</div>
                 </div>
-                <ArrowRight className="w-4 h-4 text-[#A37B30] group-hover:translate-x-1 transition-transform" />
+                <ArrowRight className="w-4 h-4 text-slate-400" />
               </button>
 
               <button
                 onClick={() => setIsRatesModalOpen(true)}
-                className="p-4 rounded-xl border border-[#E5DFD5] bg-white hover:bg-[#FAF8F5] text-left transition-colors flex items-center justify-between group cursor-pointer shadow-xs"
+                className="p-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-left flex items-center justify-between cursor-pointer"
               >
                 <div>
-                  <div className="font-serif font-bold text-xs text-[#3C0015] group-hover:text-[#8B2131]">
-                    आजचे भाव बदला
-                  </div>
-                  <div className="text-[11px] text-[#7A6B5D] mt-0.5">
-                    सोने व चांदी दर अपडेट
-                  </div>
+                  <div className="font-semibold text-xs text-slate-900">Update Rates</div>
+                  <div className="text-[11px] text-slate-500 mt-0.5">Gold &amp; Silver prices</div>
                 </div>
-                <ArrowRight className="w-4 h-4 text-[#A37B30] group-hover:translate-x-1 transition-transform" />
+                <ArrowRight className="w-4 h-4 text-slate-400" />
               </button>
 
               <button
                 onClick={() => setActiveTab('watermark')}
-                className="p-4 rounded-xl border border-[#D7B95F]/60 bg-[#FAF0D8]/50 hover:bg-[#FAF0D8] text-left transition-colors flex items-center justify-between group cursor-pointer shadow-xs"
+                className="p-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-left flex items-center justify-between cursor-pointer"
               >
                 <div>
-                  <div className="font-serif font-bold text-xs text-[#3C0015] flex items-center gap-1.5">
-                    <Stamp className="w-3.5 h-3.5 text-[#A37B30]" />
-                    Logo &amp; Watermark
-                  </div>
-                  <div className="text-[11px] text-[#7A6B5D] mt-0.5">
-                    {watermarkSettings.logoUrl ? 'लोगो सेट आहे • सेटिंग्ज' : 'ब्रँड लोगो अपलोड करा'}
+                  <div className="font-semibold text-xs text-slate-900">Logo Upload</div>
+                  <div className="text-[11px] text-slate-500 mt-0.5">
+                    {watermarkSettings.logoUrl ? 'Logo saved' : 'Upload PNG logo'}
                   </div>
                 </div>
-                <ArrowRight className="w-4 h-4 text-[#A37B30] group-hover:translate-x-1 transition-transform" />
+                <ArrowRight className="w-4 h-4 text-slate-400" />
               </button>
             </div>
           </div>
         )}
 
-        {/* ==============================================================
-            TAB 2: PRODUCTS MANAGEMENT (NO PRICE, CLEAN TABLE)
-        ============================================================== */}
+        {/* TAB 2: PRODUCTS */}
         {activeTab === 'products' && (
-          <div className="space-y-4 animate-in fade-in duration-200">
-            
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b border-[#D5C9B8]">
+          <div className="space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
-                <h2 className="text-lg font-serif font-bold text-[#3C0015]">
-                  दागिने व्यवस्थापन ({filteredProducts.length}/{products.length})
+                <h2 className="text-lg font-semibold text-slate-900">
+                  Products ({filteredProducts.length}/{products.length})
                 </h2>
-                <p className="text-xs text-[#7A6B5D]">
-                  किमतींशिवाय शुद्धता व अचूक वजनासह दागिन्यांची यादी • वर-खाली ड्रॅग (Drag & Drop) किंवा ↑↓ ने क्रम बदला.
+                <p className="text-xs text-slate-500">
+                  Drag and drop rows or use arrows to change display order.
                 </p>
               </div>
 
@@ -945,23 +827,23 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   setEditingProduct(null);
                   setIsProductModalOpen(true);
                 }}
-                className="px-4 py-2 bg-[#3C0015] hover:bg-[#500018] text-[#F3F0EA] text-xs font-serif tracking-wider uppercase font-bold rounded-xl shadow transition-colors flex items-center gap-1.5 cursor-pointer"
+                className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium rounded-lg flex items-center gap-1.5 cursor-pointer"
               >
-                <Plus className="w-4 h-4 text-[#E0C068]" />
-                नवीन दागिना जोडा
+                <Plus className="w-4 h-4" />
+                Add Product
               </button>
             </div>
 
             {/* Filter & Search Bar */}
-            <div className="bg-white p-3 rounded-xl border border-[#D5C9B8] shadow-xs flex flex-col sm:flex-row gap-2.5">
+            <div className="bg-white p-3 rounded-xl border border-slate-200 flex flex-col sm:flex-row gap-2.5">
               <div className="relative flex-1">
-                <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[#7A6B5D]" />
+                <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                 <input
                   type="text"
                   value={productSearch}
                   onChange={(e) => setProductSearch(e.target.value)}
-                  placeholder="नाव, SKU किंवा प्रकार शोधा..."
-                  className="w-full pl-9 pr-3 py-1.5 text-xs bg-[#FAF8F5] border border-[#D5C9B8] rounded-lg focus:outline-none focus:border-[#8B2131]"
+                  placeholder="Search by name, SKU, or category..."
+                  className="w-full pl-9 pr-3 py-1.5 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-slate-500"
                 />
               </div>
 
@@ -969,12 +851,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 <select
                   value={categoryFilter}
                   onChange={(e) => setCategoryFilter(e.target.value)}
-                  className="px-3 py-1.5 text-xs bg-[#FAF8F5] border border-[#D5C9B8] rounded-lg focus:outline-none focus:border-[#8B2131]"
+                  className="px-3 py-1.5 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-slate-500"
                 >
-                  <option value="all">सर्व वर्ग (All Categories)</option>
+                  <option value="all">All Categories</option>
                   {categories.map((c) => (
                     <option key={c.id || c.slug} value={c.slug}>
-                      {c.marathiName} ({c.name})
+                      {c.name} ({c.marathiName})
                     </option>
                   ))}
                 </select>
@@ -982,208 +864,179 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 <select
                   value={stockFilter}
                   onChange={(e) => setStockFilter(e.target.value as any)}
-                  className="px-3 py-1.5 text-xs bg-[#FAF8F5] border border-[#D5C9B8] rounded-lg focus:outline-none focus:border-[#8B2131]"
+                  className="px-3 py-1.5 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-slate-500"
                 >
-                  <option value="all">सर्व स्टॉक</option>
-                  <option value="in_stock">उपलब्ध (In Stock)</option>
-                  <option value="out_of_stock">अनुपलब्ध (Out)</option>
+                  <option value="all">All Stock</option>
+                  <option value="in_stock">In Stock</option>
+                  <option value="out_of_stock">Out of Stock</option>
                 </select>
               </div>
             </div>
 
-            {/* Products Table (Clean, No Price column) */}
-            <div className="bg-white rounded-xl border border-[#D5C9B8] shadow-xs overflow-hidden">
+            {/* Products Table */}
+            <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
-                  <thead className="bg-[#FAF8F5] border-b border-[#D5C9B8] text-[#5A4D41] uppercase tracking-wider font-serif">
+                  <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase text-[11px]">
                     <tr>
-                      <th className="px-3 py-3 text-center w-20">क्रम</th>
-                      <th className="px-4 py-3">फोटो</th>
-                      <th className="px-4 py-3">दागिन्याचे नाव (मराठी व इंग्रजी)</th>
-                      <th className="px-4 py-3">SKU / प्रकार</th>
-                      <th className="px-4 py-3">धातू / शुद्धता / वजन</th>
-                      <th className="px-4 py-3">स्टॉक स्थिती</th>
-                      <th className="px-4 py-3 text-right">कृती</th>
+                      <th className="px-3 py-3 text-center w-20">Order</th>
+                      <th className="px-4 py-3">Photo</th>
+                      <th className="px-4 py-3">Product Name</th>
+                      <th className="px-4 py-3">SKU / Category</th>
+                      <th className="px-4 py-3">Metal / Purity / Weight</th>
+                      <th className="px-4 py-3">Stock</th>
+                      <th className="px-4 py-3 text-right">Actions</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#E5DFD5]">
+                  <tbody className="divide-y divide-slate-100">
                     {filteredProducts.map((p, idx) => {
                       const isDragging = draggedProductId === p.id;
                       const isDragOver = dragOverProductId === p.id && draggedProductId !== p.id;
                       return (
-                      <tr
-                        key={p.id}
-                        draggable={!isReordering}
-                        onDragStart={(e) => {
-                          setDraggedProductId(p.id);
-                          e.dataTransfer.effectAllowed = 'move';
-                          e.dataTransfer.setData('text/plain', p.id);
-                        }}
-                        onDragOver={(e) => {
-                          e.preventDefault();
-                          e.dataTransfer.dropEffect = 'move';
-                          if (dragOverProductId !== p.id) setDragOverProductId(p.id);
-                        }}
-                        onDragLeave={() => {
-                          if (dragOverProductId === p.id) setDragOverProductId(null);
-                        }}
-                        onDrop={(e) => {
-                          e.preventDefault();
-                          handleDropProduct(p.id);
-                        }}
-                        onDragEnd={() => {
-                          setDraggedProductId(null);
-                          setDragOverProductId(null);
-                        }}
-                        className={`transition-all ${
-                          isDragging
-                            ? 'opacity-40 bg-[#FAF0D8]/50'
-                            : isDragOver
-                            ? 'bg-[#FAF0D8]/85 outline outline-2 outline-[#A37B30]'
-                            : 'hover:bg-[#FAF8F5]/60'
-                        }`}
-                      >
-                        <td className="px-3 py-2.5 text-center">
-                          <div className="inline-flex items-center gap-1.5">
-                            <span
-                              title="ड्रॅग करून क्रम बदला (Drag to reorder)"
-                              className="p-1 text-[#A37B30] hover:text-[#3C0015] cursor-grab active:cursor-grabbing"
-                            >
-                              <GripVertical className="w-4 h-4" />
-                            </span>
-                            <div className="inline-flex flex-col items-center gap-0.5">
-                              <button
-                                type="button"
-                                onClick={() => handleMoveProduct(idx, 'up')}
-                                disabled={idx === 0 || isReordering}
-                                title="वर न्या (Move Up)"
-                                className="p-0.5 rounded border border-[#D5C9B8] bg-[#FAF8F5] hover:bg-[#3C0015] hover:text-[#E0C068] text-[#3C0015] disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
+                        <tr
+                          key={p.id}
+                          draggable={!isReordering}
+                          onDragStart={(e) => {
+                            setDraggedProductId(p.id);
+                            e.dataTransfer.effectAllowed = 'move';
+                            e.dataTransfer.setData('text/plain', p.id);
+                          }}
+                          onDragOver={(e) => {
+                            e.preventDefault();
+                            e.dataTransfer.dropEffect = 'move';
+                            if (dragOverProductId !== p.id) setDragOverProductId(p.id);
+                          }}
+                          onDragLeave={() => {
+                            if (dragOverProductId === p.id) setDragOverProductId(null);
+                          }}
+                          onDrop={(e) => {
+                            e.preventDefault();
+                            handleDropProduct(p.id);
+                          }}
+                          onDragEnd={() => {
+                            setDraggedProductId(null);
+                            setDragOverProductId(null);
+                          }}
+                          className={`transition-colors ${
+                            isDragging
+                              ? 'opacity-40 bg-slate-100'
+                              : isDragOver
+                              ? 'bg-slate-100 outline outline-2 outline-slate-900'
+                              : 'hover:bg-slate-50'
+                          }`}
+                        >
+                          <td className="px-3 py-2.5 text-center">
+                            <div className="inline-flex items-center gap-1.5">
+                              <span
+                                title="Drag to reorder"
+                                className="p-1 text-slate-400 hover:text-slate-700 cursor-grab active:cursor-grabbing"
                               >
-                                <ArrowUp className="w-3 h-3" />
-                              </button>
-                              <span className="text-[10px] font-mono font-bold text-[#7A6B5D]">
-                                #{idx + 1}
+                                <GripVertical className="w-4 h-4" />
                               </span>
+                              <div className="inline-flex flex-col items-center gap-0.5">
+                                <button
+                                  type="button"
+                                  onClick={() => handleMoveProduct(idx, 'up')}
+                                  disabled={idx === 0 || isReordering}
+                                  title="Move Up"
+                                  className="p-0.5 rounded border border-slate-200 bg-white hover:bg-slate-900 hover:text-white text-slate-700 disabled:opacity-30 cursor-pointer"
+                                >
+                                  <ArrowUp className="w-3 h-3" />
+                                </button>
+                                <span className="text-[10px] font-mono text-slate-500">#{idx + 1}</span>
+                                <button
+                                  type="button"
+                                  onClick={() => handleMoveProduct(idx, 'down')}
+                                  disabled={idx === filteredProducts.length - 1 || isReordering}
+                                  title="Move Down"
+                                  className="p-0.5 rounded border border-slate-200 bg-white hover:bg-slate-900 hover:text-white text-slate-700 disabled:opacity-30 cursor-pointer"
+                                >
+                                  <ArrowDown className="w-3 h-3" />
+                                </button>
+                              </div>
+                            </div>
+                          </td>
+
+                          <td className="px-4 py-2.5">
+                            <div className="relative w-12 h-12 rounded-lg border border-slate-200 overflow-hidden bg-slate-50 flex-shrink-0">
+                              <img
+                                src={
+                                  p.images?.[0] ||
+                                  'https://images.unsplash.com/photo-1601121141461-9d6647bca1ed?q=80&w=200'
+                                }
+                                alt={p.name}
+                                className="w-full h-full object-cover"
+                              />
+                              {(p.images?.length || 0) > 1 && (
+                                <span className="absolute bottom-0 right-0 bg-slate-900 text-white text-[9px] px-1">
+                                  +{p.images.length - 1}
+                                </span>
+                              )}
+                            </div>
+                          </td>
+
+                          <td className="px-4 py-2.5">
+                            <div className="font-semibold text-sm text-slate-900">{p.name}</div>
+                            <div className="text-[11px] text-slate-500">{p.marathiName}</div>
+                          </td>
+
+                          <td className="px-4 py-2.5">
+                            <span className="font-mono text-[11px] text-slate-700 bg-slate-100 px-1.5 py-0.5 rounded">
+                              {p.sku}
+                            </span>
+                            <div className="text-[11px] text-slate-500 mt-1">{p.category}</div>
+                          </td>
+
+                          <td className="px-4 py-2.5">
+                            <div className="font-medium text-slate-800">{p.metal}</div>
+                            <div className="text-[11px] text-slate-500">
+                              {p.purity} • {p.weight}
+                            </div>
+                          </td>
+
+                          <td className="px-4 py-2.5">
+                            <button
+                              type="button"
+                              onClick={() => handleToggleStock(p)}
+                              className={`px-2.5 py-1 rounded-full text-[11px] font-medium cursor-pointer ${
+                                (p.inStock ?? true)
+                                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                  : 'bg-red-50 text-red-700 border border-red-200'
+                              }`}
+                            >
+                              {(p.inStock ?? true) ? 'In Stock' : 'Out of Stock'}
+                            </button>
+                          </td>
+
+                          <td className="px-4 py-2.5 text-right">
+                            <div className="flex items-center justify-end gap-1.5">
                               <button
-                                type="button"
-                                onClick={() => handleMoveProduct(idx, 'down')}
-                                disabled={idx === filteredProducts.length - 1 || isReordering}
-                                title="खाली न्या (Move Down)"
-                                className="p-0.5 rounded border border-[#D5C9B8] bg-[#FAF8F5] hover:bg-[#3C0015] hover:text-[#E0C068] text-[#3C0015] disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
+                                onClick={() => {
+                                  setEditingProduct(p);
+                                  setIsProductModalOpen(true);
+                                }}
+                                title="Edit"
+                                className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-700 cursor-pointer"
                               >
-                                <ArrowDown className="w-3 h-3" />
+                                <Edit className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                onClick={() => handleDeleteProduct(p.id, p.name || p.marathiName)}
+                                title="Delete"
+                                className="p-1.5 rounded-lg border border-red-200 hover:bg-red-50 text-red-600 cursor-pointer"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
                               </button>
                             </div>
-                          </div>
-                        </td>
-                        
-                        <td className="px-4 py-2.5">
-                          <div className="relative w-12 h-12 rounded-lg border border-[#D5C9B8] overflow-hidden bg-[#FAF8F5] flex-shrink-0">
-                            <img
-                              src={p.images[0] || 'https://images.unsplash.com/photo-1601121141461-9d6647bca1ed?q=80&w=200'}
-                              alt={p.name}
-                              className="w-full h-full object-cover"
-                            />
-                            {p.images.length > 1 && (
-                              <span className="absolute bottom-0 right-0 bg-[#3C0015] text-[#E0C068] text-[9px] px-1 font-bold">
-                                +{p.images.length - 1}
-                              </span>
-                            )}
-                          </div>
-                        </td>
-
-                        <td className="px-4 py-2.5">
-                          <div className="font-serif font-bold text-sm text-[#3C0015]">
-                            {p.marathiName}
-                          </div>
-                          <div className="text-[11px] text-[#7A6B5D] font-sans">
-                            {p.name}
-                          </div>
-                          <div className="flex flex-wrap gap-1 mt-1">
-                            {p.featured && (
-                              <span className="px-1.5 py-0.2 bg-[#FAF0D8] text-[#A37B30] text-[9px] rounded font-medium">
-                                निवडक
-                              </span>
-                            )}
-                            {p.isBridal && (
-                              <span className="px-1.5 py-0.2 bg-[#3C0015] text-[#E0C068] text-[9px] rounded font-medium">
-                                वधू साज
-                              </span>
-                            )}
-                          </div>
-                        </td>
-
-                        <td className="px-4 py-2.5">
-                          <span className="font-mono text-[11px] text-[#5A4D41] bg-[#FAF8F5] px-1.5 py-0.5 rounded border border-[#E5DFD5]">
-                            {p.sku}
-                          </span>
-                          <div className="text-[11px] text-[#7A6B5D] mt-1">
-                            {p.marathiCategory || p.category}
-                          </div>
-                        </td>
-
-                        <td className="px-4 py-2.5">
-                          <div className="font-medium text-[#29231F]">
-                            {p.marathiMetal || p.metal}
-                          </div>
-                          <div className="text-[11px] text-[#7A6B5D]">
-                            {p.purity} • {p.weight}
-                          </div>
-                        </td>
-
-                        <td className="px-4 py-2.5">
-                          <button
-                            type="button"
-                            onClick={() => handleToggleStock(p)}
-                            className={`px-2.5 py-1 rounded-full text-[10px] font-semibold flex items-center gap-1 cursor-pointer transition-colors ${
-                              (p.inStock ?? true)
-                                ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200'
-                                : 'bg-red-100 text-red-800 hover:bg-red-200'
-                            }`}
-                          >
-                            {(p.inStock ?? true) ? (
-                              <>
-                                <CheckCircle2 className="w-3 h-3 text-emerald-600" />
-                                उपलब्ध (In Stock)
-                              </>
-                            ) : (
-                              <>
-                                <XCircle className="w-3 h-3 text-red-600" />
-                                अनुपलब्ध (Out)
-                              </>
-                            )}
-                          </button>
-                        </td>
-
-                        <td className="px-4 py-2.5 text-right">
-                          <div className="flex items-center justify-end gap-1.5">
-                            <button
-                              onClick={() => {
-                                setEditingProduct(p);
-                                setIsProductModalOpen(true);
-                              }}
-                              title="संपादन करा"
-                              className="p-1.5 rounded-lg border border-[#D5C9B8] hover:bg-[#FAF8F5] text-[#3C0015] transition-colors cursor-pointer"
-                            >
-                              <Edit className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              onClick={() => handleDeleteProduct(p.id, p.marathiName)}
-                              title="हटवा"
-                              className="p-1.5 rounded-lg border border-red-200 hover:bg-red-50 text-red-600 transition-colors cursor-pointer"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
+                          </td>
+                        </tr>
                       );
                     })}
 
                     {filteredProducts.length === 0 && (
                       <tr>
-                        <td colSpan={7} className="px-4 py-8 text-center text-[#7A6B5D]">
-                          कोणतेही उत्पादन सापडले नाही. शोध शब्द किंवा फिल्टर बदला.
+                        <td colSpan={7} className="px-4 py-8 text-center text-slate-500">
+                          No products found.
                         </td>
                       </tr>
                     )}
@@ -1194,20 +1047,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           </div>
         )}
 
-        {/* ==============================================================
-            TAB 3: CATEGORIES & SUBCATEGORIES MANAGEMENT
-        ============================================================== */}
+        {/* TAB 3: CATEGORIES */}
         {activeTab === 'categories' && (
-          <div className="space-y-4 animate-in fade-in duration-200">
-            
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b border-[#D5C9B8]">
+          <div className="space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
-                <h2 className="text-lg font-serif font-bold text-[#3C0015] flex items-center gap-2">
-                  <FolderPlus className="w-5 h-5 text-[#8B2131]" />
-                  वर्गवारी व उप-वर्गवारी व्यवस्थापन ({categories.length} Categories & Subcategories)
+                <h2 className="text-lg font-semibold text-slate-900">
+                  Categories ({categories.length})
                 </h2>
-                <p className="text-xs text-[#7A6B5D]">
-                  गॅलरीतून फोटो निवडून नवीन कॅटेगरी जोडा, उपवर्ग नियंत्रित करा आणि कार्ड ड्रॅग (Drag & Drop) किंवा ↑↓ करून वेबसाइटवरील क्रम बदला.
+                <p className="text-xs text-slate-500">
+                  Drag and drop cards or use arrows to reorder categories on the website.
                 </p>
               </div>
 
@@ -1216,14 +1065,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   setEditingCategory(null);
                   setIsCategoryModalOpen(true);
                 }}
-                className="px-4 py-2 bg-[#3C0015] hover:bg-[#500018] text-[#F3F0EA] text-xs font-serif tracking-wider uppercase font-bold rounded-xl shadow transition-colors flex items-center gap-1.5 cursor-pointer"
+                className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium rounded-lg flex items-center gap-1.5 cursor-pointer"
               >
-                <Plus className="w-4 h-4 text-[#E0C068]" />
-                नवीन कॅटेगरी जोडा (Add Category)
+                <Plus className="w-4 h-4" />
+                Add Category
               </button>
             </div>
 
-            {/* Categories Grid with Subcategories */}
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
               {categories.map((cat, idx) => {
                 const count = products.filter((p) => doesProductMatchCategory(p, cat.slug, cat)).length;
@@ -1261,21 +1109,23 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       setDraggedCategoryId(null);
                       setDragOverCategoryId(null);
                     }}
-                    className={`bg-white rounded-xl border transition-all overflow-hidden flex flex-col group p-4 text-center justify-between ${
+                    className={`bg-white rounded-xl border transition-all flex flex-col p-4 justify-between ${
                       isCatDragging
-                        ? 'opacity-40 scale-95 border-[#8B2131] shadow-inner'
+                        ? 'opacity-40 scale-95 border-slate-400'
                         : isCatDragOver
-                        ? 'border-[#A37B30] ring-2 ring-[#A37B30] bg-[#FAF0D8]/40 scale-[1.02] shadow-lg'
-                        : 'border-[#D5C9B8] shadow-xs hover:shadow-md'
+                        ? 'border-slate-900 ring-2 ring-slate-900 bg-slate-50'
+                        : 'border-slate-200'
                     }`}
                   >
                     <div>
-                      {/* Sequence Bar: Drag handle + Order badge + Move Up/Down */}
-                      <div className="flex items-center justify-between mb-2 pb-2 border-b border-[#F0EAE1]">
-                        <div className="flex items-center gap-1.5 cursor-grab active:cursor-grabbing" title="ड्रॅग करून क्रम बदला (Drag to reorder)">
-                          <GripVertical className="w-3.5 h-3.5 text-[#A37B30]" />
-                          <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-[#FAF0D8] text-[#3C0015] border border-[#D7B95F]/40">
-                            क्रम #{idx + 1}
+                      <div className="flex items-center justify-between mb-3 pb-2 border-b border-slate-100">
+                        <div
+                          className="flex items-center gap-1 cursor-grab active:cursor-grabbing text-slate-500"
+                          title="Drag to reorder"
+                        >
+                          <GripVertical className="w-4 h-4" />
+                          <span className="text-[11px] font-mono font-semibold text-slate-700">
+                            #{idx + 1}
                           </span>
                         </div>
                         <div className="flex items-center gap-1">
@@ -1283,8 +1133,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             type="button"
                             onClick={() => handleMoveCategory(idx, 'up')}
                             disabled={idx === 0 || isReordering}
-                            title="वर / पुढे न्या (Move Up)"
-                            className="p-1 rounded border border-[#D5C9B8] bg-[#FAF8F5] hover:bg-[#3C0015] hover:text-[#E0C068] text-[#3C0015] disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
+                            className="p-1 rounded border border-slate-200 hover:bg-slate-900 hover:text-white text-slate-700 disabled:opacity-30 cursor-pointer"
                           >
                             <ArrowUp className="w-3 h-3" />
                           </button>
@@ -1292,103 +1141,82 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             type="button"
                             onClick={() => handleMoveCategory(idx, 'down')}
                             disabled={idx === categories.length - 1 || isReordering}
-                            title="खाली / मागे न्या (Move Down)"
-                            className="p-1 rounded border border-[#D5C9B8] bg-[#FAF8F5] hover:bg-[#3C0015] hover:text-[#E0C068] text-[#3C0015] disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
+                            className="p-1 rounded border border-slate-200 hover:bg-slate-900 hover:text-white text-slate-700 disabled:opacity-30 cursor-pointer"
                           >
                             <ArrowDown className="w-3 h-3" />
                           </button>
                         </div>
                       </div>
-                      {/* Category circular photo */}
-                      <div className="relative w-20 h-20 mx-auto rounded-full overflow-hidden border-2 border-[#D7B95F]/50 shadow-inner bg-[#FAF8F5]">
-                        <img
-                          src={cat.image || 'https://images.unsplash.com/photo-1601121141461-9d6647bca1ed?q=80&w=200'}
-                          alt={cat.name}
-                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                        />
-                      </div>
 
-                      <div className="mt-3">
-                        <h4 className="font-serif font-bold text-sm text-[#3C0015]">
-                          {cat.marathiName}
-                        </h4>
-                        <p className="text-xs text-[#7A6B5D]">
-                          {cat.name}
-                        </p>
-                      </div>
-
-                      <div className="mt-2 flex items-center justify-center gap-1.5">
-                        <span className="text-[10px] px-2 py-0.5 rounded bg-[#FAF8F5] text-[#5A4D41] border border-[#E5DFD5] font-mono">
-                          {cat.slug}
-                        </span>
-                        <span className="text-[10px] px-2 py-0.5 rounded bg-[#FAF0D8] text-[#A37B30] font-medium">
-                          {count} दागिने
-                        </span>
-                        {cat.metalType && (
-                          <span className="text-[10px] px-2 py-0.5 rounded bg-[#F7EBEF] text-[#8B2131] font-medium">
-                            {cat.metalType}
+                      <div className="text-center">
+                        <div className="w-16 h-16 mx-auto rounded-full overflow-hidden border border-slate-200 bg-slate-50">
+                          <img
+                            src={
+                              cat.image ||
+                              'https://images.unsplash.com/photo-1601121141461-9d6647bca1ed?q=80&w=200'
+                            }
+                            alt={cat.name}
+                            className="w-full h-full object-cover"
+                          />
+                        </div>
+                        <h4 className="font-semibold text-sm text-slate-900 mt-2">{cat.name}</h4>
+                        <p className="text-xs text-slate-500">{cat.marathiName}</p>
+                        <div className="mt-2 flex items-center justify-center gap-1.5">
+                          <span className="text-[10px] px-2 py-0.5 rounded bg-slate-100 text-slate-600 font-mono">
+                            {cat.slug}
                           </span>
-                        )}
-                      </div>
-
-                      {/* Subcategories tags display with thumbnail & photo upload */}
-                      <div className="mt-3 pt-2.5 border-t border-[#F0EAE1] text-left">
-                        <div className="flex items-center justify-between text-[11px] mb-1.5">
-                          <span className="font-serif font-bold text-[#5A4D41]">
-                            उपवर्ग (Subcategories):
-                          </span>
-                          <span className="text-[10px] bg-[#FAF8F5] text-[#7A6B5D] px-1.5 py-0.2 rounded border border-[#E5DFD5]">
-                            {subs.length} प्रकार
+                          <span className="text-[10px] px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-medium">
+                            {count} items
                           </span>
                         </div>
+                      </div>
 
-                        <div className="flex flex-wrap gap-1.5 min-h-[30px]">
+                      {/* Subcategories */}
+                      <div className="mt-3 pt-3 border-t border-slate-100">
+                        <div className="flex items-center justify-between text-[11px] text-slate-600 mb-1.5">
+                          <span className="font-medium">Subcategories</span>
+                          <span>{subs.length}</span>
+                        </div>
+                        <div className="flex flex-wrap gap-1 min-h-[26px]">
                           {subs.slice(0, 6).map((sub) => (
                             <div
                               key={sub.id}
-                              className="inline-flex items-center gap-1.5 px-2 py-0.5 bg-[#FAF0D8] text-[#3C0015] rounded-lg border border-[#D7B95F]/40 text-[10px] font-serif group"
+                              className="inline-flex items-center gap-1 px-2 py-0.5 bg-slate-100 text-slate-700 rounded text-[10px]"
                             >
                               {sub.image ? (
                                 <img
                                   src={sub.image}
-                                  alt={sub.marathiName}
-                                  className="w-4 h-4 rounded-full object-cover border border-[#D7B95F]/70 flex-shrink-0"
+                                  alt={sub.name}
+                                  className="w-3.5 h-3.5 rounded-full object-cover"
                                 />
                               ) : (
-                                <label
-                                  className="w-4 h-4 rounded-full bg-white/90 border border-[#D5C9B8] flex items-center justify-center cursor-pointer hover:bg-white text-[#8B2131] flex-shrink-0 transition-colors"
-                                  title="या उपवर्गाचा फोटो अपलोड करा"
-                                >
-                                  <Camera className="w-2.5 h-2.5" />
+                                <label className="cursor-pointer text-slate-500 hover:text-slate-900">
+                                  <Camera className="w-3 h-3" />
                                   <input
                                     type="file"
                                     accept="image/*"
                                     className="hidden"
                                     onChange={(e) => {
-                                      if (e.target.files && e.target.files[0]) {
+                                      if (e.target.files?.[0]) {
                                         handleUploadSubcategoryPhoto(cat, sub.id, e.target.files[0]);
                                       }
                                     }}
                                   />
                                 </label>
                               )}
-                              <span>{sub.marathiName || sub.name}</span>
+                              <span>{sub.name || sub.marathiName}</span>
                             </div>
                           ))}
                           {subs.length > 6 && (
-                            <span className="text-[10px] px-1.5 py-0.5 text-[#7A6B5D] font-medium self-center">
-                              +{subs.length - 6} आणखी
-                            </span>
+                            <span className="text-[10px] text-slate-500">+{subs.length - 6} more</span>
                           )}
                           {subs.length === 0 && (
-                            <span className="text-[11px] text-[#7A6B5D]/70 italic">
-                              उपवर्ग जोडलेले नाहीत
-                            </span>
+                            <span className="text-[11px] text-slate-400">None</span>
                           )}
                         </div>
                       </div>
 
-                      {/* Quick inline subcategory add form */}
+                      {/* Quick add subcategory */}
                       <form
                         onSubmit={(e) => {
                           e.preventDefault();
@@ -1399,46 +1227,47 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             input.value = '';
                           }
                         }}
-                        className="mt-2 pt-2 border-t border-[#F0EAE1] flex gap-1"
+                        className="mt-2 pt-2 border-t border-slate-100 flex gap-1"
                       >
                         <input
                           name="subName"
                           type="text"
-                          placeholder="+ नवा उपवर्ग टाका..."
+                          placeholder="+ Add subcategory..."
                           onMouseDown={(e) => {
-                            e.currentTarget.closest('[data-cat-card]')?.setAttribute('draggable', 'false');
+                            e.currentTarget
+                              .closest('[data-cat-card]')
+                              ?.setAttribute('draggable', 'false');
                           }}
                           onBlur={(e) => {
-                            e.currentTarget.closest('[data-cat-card]')?.setAttribute('draggable', 'true');
+                            e.currentTarget
+                              .closest('[data-cat-card]')
+                              ?.setAttribute('draggable', 'true');
                           }}
-                          className="flex-1 px-2 py-1 text-[11px] bg-[#FAF8F5] border border-[#D5C9B8] rounded-md focus:outline-none focus:border-[#8B2131]"
+                          className="flex-1 px-2 py-1 text-[11px] bg-white border border-slate-200 rounded focus:outline-none focus:border-slate-500"
                         />
                         <button
                           type="submit"
-                          title="उपवर्ग जोडा"
-                          className="px-2.5 py-1 bg-[#3C0015] hover:bg-[#500018] text-[#E0C068] text-[10px] font-bold rounded-md transition-colors cursor-pointer whitespace-nowrap"
+                          className="px-2.5 py-1 bg-slate-900 text-white text-[10px] font-medium rounded cursor-pointer"
                         >
-                          + जोडा
+                          Add
                         </button>
                       </form>
                     </div>
 
-                    {/* Action buttons */}
-                    <div className="mt-3.5 pt-2.5 border-t border-[#E5DFD5] flex items-center justify-between gap-2">
+                    <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center gap-2">
                       <button
                         onClick={() => {
                           setEditingCategory(cat);
                           setIsCategoryModalOpen(true);
                         }}
-                        className="flex-1 py-1.5 px-2 rounded-lg bg-[#FAF8F5] hover:bg-[#FAF0D8] text-[#3C0015] border border-[#D5C9B8] text-xs font-serif font-medium flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                        className="flex-1 py-1.5 px-2 rounded-lg bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 text-xs font-medium flex items-center justify-center gap-1 cursor-pointer"
                       >
-                        <Edit className="w-3.5 h-3.5 text-[#8B2131]" />
-                        उपवर्ग संपादन करा
+                        <Edit className="w-3.5 h-3.5" />
+                        Edit
                       </button>
                       <button
-                        onClick={() => handleDeleteCategory(cat.id, cat.marathiName)}
-                        title="हटवा"
-                        className="p-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 transition-colors cursor-pointer"
+                        onClick={() => handleDeleteCategory(cat.id, cat.name)}
+                        className="p-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 cursor-pointer"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -1450,20 +1279,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           </div>
         )}
 
-        {/* ==============================================================
-            TAB 4: HERO BANNERS MANAGEMENT
-        ============================================================== */}
+        {/* TAB 4: BANNERS */}
         {activeTab === 'hero' && (
-          <div className="space-y-4 animate-in fade-in duration-200">
-            
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b border-[#D5C9B8]">
+          <div className="space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
-                <h2 className="text-lg font-serif font-bold text-[#3C0015]">
-                  हिरो बॅनर स्लाइड्स ({heroSlides.length})
+                <h2 className="text-lg font-semibold text-slate-900">
+                  Hero Banners ({heroSlides.length})
                 </h2>
-                <p className="text-xs text-[#7A6B5D]">
-                  गॅलरीतून फोटो निवडून होमपेज बॅनर अपडेट करा.
-                </p>
+                <p className="text-xs text-slate-500">Manage homepage carousel slides.</p>
               </div>
 
               <button
@@ -1471,71 +1295,64 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   setEditingHeroSlide(null);
                   setIsHeroModalOpen(true);
                 }}
-                className="px-4 py-2 bg-[#3C0015] hover:bg-[#500018] text-[#F3F0EA] text-xs font-serif tracking-wider uppercase font-bold rounded-xl shadow transition-colors flex items-center gap-1.5 cursor-pointer"
+                className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium rounded-lg flex items-center gap-1.5 cursor-pointer"
               >
-                <Plus className="w-4 h-4 text-[#E0C068]" />
-                नवीन बॅनर जोडा
+                <Plus className="w-4 h-4" />
+                Add Banner
               </button>
             </div>
 
-            {/* Slides List Grid */}
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               {heroSlides.map((slide, idx) => (
                 <div
                   key={slide.id}
-                  className="bg-white rounded-xl border border-[#D5C9B8] shadow-xs overflow-hidden flex flex-col group"
+                  className="bg-white rounded-xl border border-slate-200 overflow-hidden flex flex-col"
                 >
-                  <div className="relative aspect-video bg-black/10 overflow-hidden">
+                  <div className="relative aspect-video bg-slate-100 overflow-hidden">
                     <img
                       src={slide.image}
                       alt={slide.headlineEn}
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                      className="w-full h-full object-cover"
                     />
-                    <div className="absolute top-2 left-2 bg-[#3C0015]/90 text-[#E0C068] text-[10px] font-serif font-bold px-2 py-0.5 rounded shadow">
-                      स्लाइड क्र. {slide.order ?? idx + 1}
-                    </div>
-
-                    <div className="absolute top-2 right-2">
-                      <span
-                        className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                          (slide.active ?? true)
-                            ? 'bg-emerald-600 text-white'
-                            : 'bg-gray-600 text-white'
-                        }`}
-                      >
-                        {(slide.active ?? true) ? 'सक्रिय' : 'बंद'}
-                      </span>
-                    </div>
+                    <span className="absolute top-2 left-2 bg-slate-900/80 text-white text-[10px] px-2 py-0.5 rounded">
+                      Slide #{slide.order ?? idx + 1}
+                    </span>
+                    <span
+                      className={`absolute top-2 right-2 px-2 py-0.5 rounded text-[10px] font-medium ${
+                        (slide.active ?? true)
+                          ? 'bg-emerald-600 text-white'
+                          : 'bg-slate-600 text-white'
+                      }`}
+                    >
+                      {(slide.active ?? true) ? 'Active' : 'Hidden'}
+                    </span>
                   </div>
 
-                  <div className="p-3.5 flex-1 flex flex-col justify-between space-y-2.5">
+                  <div className="p-3.5 flex-1 flex flex-col justify-between space-y-2">
                     <div>
-                      <div className="text-[10px] text-[#A37B30] uppercase font-serif tracking-widest font-semibold">
-                        {slide.smallLabelMr}
+                      <div className="text-[10px] text-slate-500 uppercase">
+                        {slide.smallLabelEn}
                       </div>
-                      <h3 className="font-serif font-bold text-xs text-[#3C0015] mt-1 line-clamp-2">
-                        {slide.headlineMr}
+                      <h3 className="font-semibold text-xs text-slate-900 mt-1 line-clamp-2">
+                        {slide.headlineEn || slide.headlineMr}
                       </h3>
                     </div>
 
-                    <div className="pt-2 border-t border-[#E5DFD5] flex items-center justify-between text-xs">
-                      <div className="text-[10px] text-[#8C7A6B]">
-                        बटण: <span className="font-medium text-[#29231F]">{slide.ctaMr}</span>
-                      </div>
-
+                    <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs">
+                      <span className="text-[11px] text-slate-500">{slide.ctaEn}</span>
                       <div className="flex items-center gap-1.5">
                         <button
                           onClick={() => {
                             setEditingHeroSlide(slide);
                             setIsHeroModalOpen(true);
                           }}
-                          className="p-1 rounded-lg border border-[#D5C9B8] hover:bg-[#FAF8F5] text-[#3C0015] transition-colors cursor-pointer"
+                          className="p-1 rounded border border-slate-200 hover:bg-slate-100 text-slate-700 cursor-pointer"
                         >
                           <Edit className="w-3.5 h-3.5" />
                         </button>
                         <button
                           onClick={() => handleDeleteHeroSlide(slide.id)}
-                          className="p-1 rounded-lg border border-red-200 hover:bg-red-50 text-red-600 transition-colors cursor-pointer"
+                          className="p-1 rounded border border-red-200 hover:bg-red-50 text-red-600 cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -1548,20 +1365,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           </div>
         )}
 
-        {/* ==============================================================
-            TAB 5: TESTIMONIALS MANAGEMENT
-        ============================================================== */}
+        {/* TAB 5: REVIEWS */}
         {activeTab === 'testimonials' && (
-          <div className="space-y-4 animate-in fade-in duration-200">
-            
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b border-[#D5C9B8]">
+          <div className="space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
-                <h2 className="text-lg font-serif font-bold text-[#3C0015]">
-                  ग्राहक अभिप्राय ({testimonials.length})
+                <h2 className="text-lg font-semibold text-slate-900">
+                  Customer Reviews ({testimonials.length})
                 </h2>
-                <p className="text-xs text-[#7A6B5D]">
-                  सध्याचे सर्व ५ मूळ अभिप्राय कायम आहेत. नवीन अभिप्राय जोडण्यासाठी बटण वापरा.
-                </p>
+                <p className="text-xs text-slate-500">Manage customer testimonials on homepage.</p>
               </div>
 
               <button
@@ -1569,42 +1381,40 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   setEditingTestimonial(null);
                   setIsTestimonialModalOpen(true);
                 }}
-                className="px-4 py-2 bg-[#3C0015] hover:bg-[#500018] text-[#F3F0EA] text-xs font-serif tracking-wider uppercase font-bold rounded-xl shadow transition-colors flex items-center gap-1.5 cursor-pointer"
+                className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium rounded-lg flex items-center gap-1.5 cursor-pointer"
               >
-                <Plus className="w-4 h-4 text-[#E0C068]" />
-                नवीन अभिप्राय जोडा
+                <Plus className="w-4 h-4" />
+                Add Review
               </button>
             </div>
 
-            {/* Testimonials Grid */}
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               {testimonials.map((testi) => (
                 <div
                   key={testi.id}
-                  className="bg-white p-4 rounded-xl border border-[#D5C9B8] shadow-xs flex flex-col justify-between space-y-2.5"
+                  className="bg-white p-4 rounded-xl border border-slate-200 flex flex-col justify-between space-y-3"
                 >
                   <div className="space-y-2">
                     <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-1 text-[#D4AF37]">
+                      <div className="flex items-center gap-0.5 text-amber-400">
                         {[...Array(testi.rating || 5)].map((_, i) => (
-                          <Star key={i} className="w-3 h-3 fill-[#D4AF37]" />
+                          <Star key={i} className="w-3.5 h-3.5 fill-amber-400" />
                         ))}
                       </div>
-                      <span className="text-[10px] text-[#8C7A6B]">{testi.date}</span>
+                      <span className="text-[11px] text-slate-400">{testi.date}</span>
                     </div>
-
-                    <p className="text-xs text-[#3C0015] leading-relaxed italic line-clamp-3">
-                      "{testi.reviewMr}"
+                    <p className="text-xs text-slate-700 line-clamp-3">
+                      "{testi.reviewEn || testi.reviewMr}"
                     </p>
                   </div>
 
-                  <div className="pt-2 border-t border-[#E5DFD5] flex items-center justify-between">
+                  <div className="pt-2 border-t border-slate-100 flex items-center justify-between">
                     <div>
-                      <div className="font-serif font-bold text-xs text-[#29231F]">
-                        {testi.nameMr}
+                      <div className="font-semibold text-xs text-slate-900">
+                        {testi.nameEn || testi.nameMr}
                       </div>
-                      <div className="text-[10px] text-[#7A6B5D]">
-                        {testi.locationMr} • {testi.occasionMr}
+                      <div className="text-[11px] text-slate-500">
+                        {testi.locationEn || testi.locationMr}
                       </div>
                     </div>
 
@@ -1614,15 +1424,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           setEditingTestimonial(testi);
                           setIsTestimonialModalOpen(true);
                         }}
-                        className="p-1 rounded-lg border border-[#D5C9B8] hover:bg-[#FAF8F5] text-[#3C0015] transition-colors cursor-pointer"
+                        className="p-1 rounded border border-slate-200 hover:bg-slate-100 text-slate-700 cursor-pointer"
                       >
-                        <Edit className="w-3 h-3" />
+                        <Edit className="w-3.5 h-3.5" />
                       </button>
                       <button
-                        onClick={() => handleDeleteTestimonial(testi.id, testi.nameMr)}
-                        className="p-1 rounded-lg border border-red-200 hover:bg-red-50 text-red-600 transition-colors cursor-pointer"
+                        onClick={() =>
+                          handleDeleteTestimonial(testi.id, testi.nameEn || testi.nameMr)
+                        }
+                        className="p-1 rounded border border-red-200 hover:bg-red-50 text-red-600 cursor-pointer"
                       >
-                        <Trash2 className="w-3 h-3" />
+                        <Trash2 className="w-3.5 h-3.5" />
                       </button>
                     </div>
                   </div>
@@ -1632,82 +1444,68 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           </div>
         )}
 
-        {/* ==============================================================
-            TAB 6: LIVE BULLION RATES
-        ============================================================== */}
+        {/* TAB 6: GOLD RATES */}
         {activeTab === 'rates' && (
-          <div className="max-w-xl mx-auto space-y-4 animate-in fade-in duration-200">
-            
-            <div className="text-center space-y-1 pb-2 border-b border-[#D5C9B8]">
-              <h2 className="text-lg font-serif font-bold text-[#3C0015]">
-                आजचे थेट सोने-चांदी भाव
-              </h2>
-              <p className="text-xs text-[#7A6B5D]">
-                येथे बदललेले भाव मुख्य संकेतस्थळाच्या टिकर बारवर तत्काळ दिसतील.
+          <div className="max-w-xl mx-auto space-y-4">
+            <div>
+              <h2 className="text-lg font-semibold text-slate-900">Gold &amp; Silver Rates</h2>
+              <p className="text-xs text-slate-500">
+                Rates update immediately on the website live ticker bar.
               </p>
             </div>
 
-            <div className="bg-white p-5 rounded-xl border border-[#D5C9B8] shadow-xs space-y-4">
+            <div className="bg-white p-5 rounded-xl border border-slate-200 space-y-4">
               <div className="grid grid-cols-2 gap-3">
-                <div className="p-3 bg-[#FAF8F5] rounded-lg border border-[#E5DFD5]">
-                  <span className="text-[10px] text-[#7A6B5D] uppercase font-serif">२४K शुद्ध सोने</span>
-                  <div className="text-xl font-serif font-bold text-[#8B2131] mt-0.5">
+                <div className="p-3 bg-slate-50 rounded-lg border border-slate-200">
+                  <span className="text-xs text-slate-500">24K Gold (10g)</span>
+                  <div className="text-xl font-semibold text-slate-900 mt-0.5">
                     ₹{(rates.gold24K_10g || 76850).toLocaleString('en-IN')}
                   </div>
-                  <span className="text-[9px] text-[#8C7A6B]">प्रति १० ग्रॅम</span>
                 </div>
 
-                <div className="p-3 bg-[#FAF8F5] rounded-lg border border-[#E5DFD5]">
-                  <span className="text-[10px] text-[#7A6B5D] uppercase font-serif">२२K हॉलमार्क सोने</span>
-                  <div className="text-xl font-serif font-bold text-[#8B2131] mt-0.5">
+                <div className="p-3 bg-slate-50 rounded-lg border border-slate-200">
+                  <span className="text-xs text-slate-500">22K Gold (10g)</span>
+                  <div className="text-xl font-semibold text-slate-900 mt-0.5">
                     ₹{(rates.gold22K_10g || 70395).toLocaleString('en-IN')}
                   </div>
-                  <span className="text-[9px] text-[#8C7A6B]">प्रति १० ग्रॅम</span>
                 </div>
 
-                <div className="p-3 bg-[#FAF8F5] rounded-lg border border-[#E5DFD5]">
-                  <span className="text-[10px] text-[#7A6B5D] uppercase font-serif">१८K दागिना सोने</span>
-                  <div className="text-xl font-serif font-bold text-[#8B2131] mt-0.5">
+                <div className="p-3 bg-slate-50 rounded-lg border border-slate-200">
+                  <span className="text-xs text-slate-500">18K Gold (10g)</span>
+                  <div className="text-xl font-semibold text-slate-900 mt-0.5">
                     ₹{(rates.gold18K_10g || 57638).toLocaleString('en-IN')}
                   </div>
-                  <span className="text-[9px] text-[#8C7A6B]">प्रति १० ग्रॅम</span>
                 </div>
 
-                <div className="p-3 bg-[#FAF8F5] rounded-lg border border-[#E5DFD5]">
-                  <span className="text-[10px] text-[#7A6B5D] uppercase font-serif">शुद्ध चांदी</span>
-                  <div className="text-xl font-serif font-bold text-[#8B2131] mt-0.5">
+                <div className="p-3 bg-slate-50 rounded-lg border border-slate-200">
+                  <span className="text-xs text-slate-500">Silver (1kg)</span>
+                  <div className="text-xl font-semibold text-slate-900 mt-0.5">
                     ₹{(rates.silver1kg || 94800).toLocaleString('en-IN')}
                   </div>
-                  <span className="text-[9px] text-[#8C7A6B]">प्रति १ किलो</span>
                 </div>
               </div>
 
               <button
                 onClick={() => setIsRatesModalOpen(true)}
-                className="w-full py-2.5 bg-[#3C0015] hover:bg-[#500018] text-[#F3F0EA] text-xs font-serif font-bold tracking-wider uppercase rounded-xl shadow transition-colors flex items-center justify-center gap-2 cursor-pointer"
+                className="w-full py-2.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-lg flex items-center justify-center gap-2 cursor-pointer"
               >
-                <TrendingUp className="w-4 h-4 text-[#E0C068]" />
-                दर बदला / नवीन भाव टाका (Update Rates)
+                <TrendingUp className="w-4 h-4" />
+                Update Rates
               </button>
             </div>
           </div>
         )}
 
-        {/* ==============================================================
-            TAB 7: LOGO & WATERMARK SETTINGS
-        ============================================================== */}
+        {/* TAB 7: LOGO & WATERMARK SETTINGS (ONLY LOGO UPLOAD) */}
         {activeTab === 'watermark' && (
           <AdminWatermarkSettings
             settings={watermarkSettings}
-            processedRecords={processedWatermarkRecords}
             onSettingsUpdated={(updated) => setWatermarkSettings(updated)}
             showToast={showToast}
           />
         )}
 
-        {/* ==============================================================
-            TAB 8: SYSTEM SETTINGS & PASSWORD MANAGEMENT
-        ============================================================== */}
+        {/* TAB 8: SYSTEM SETTINGS */}
         {activeTab === 'settings' && (
           <AdminSettings
             onReseedAll={handleReseedAll}
@@ -1723,6 +1521,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         product={editingProduct}
         categories={categories}
         watermarkSettings={watermarkSettings}
+        onWatermarkSettingsUpdated={(updated) => setWatermarkSettings(updated)}
+        onOpenLogoUpload={() => setActiveTab('watermark')}
         onClose={() => setIsProductModalOpen(false)}
         onSave={handleSaveProduct}
         onOpenAddCategory={() => {
@@ -1762,16 +1562,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
       {/* Change PIN Security Modal */}
       {isPinModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-[#FAF8F5] text-[#29231F] w-full max-w-sm rounded-2xl shadow-2xl border border-[#D5C9B8] overflow-hidden p-6 animate-in zoom-in-95 duration-200">
-            <div className="flex items-center justify-between pb-3 border-b border-[#D5C9B8]">
-              <h3 className="font-serif font-bold text-sm text-[#3C0015] flex items-center gap-2">
-                <KeyRound className="w-4 h-4 text-[#8B2131]" />
-                सुरक्षा पिन बदला (Change PIN)
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+          <div className="bg-white text-slate-900 w-full max-w-sm rounded-xl shadow-2xl border border-slate-200 p-6">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-200">
+              <h3 className="font-semibold text-sm flex items-center gap-2">
+                <KeyRound className="w-4 h-4" />
+                Change PIN
               </h3>
               <button
                 onClick={() => setIsPinModalOpen(false)}
-                className="p-1 text-[#7A6B5D] hover:text-[#29231F]"
+                className="p-1 text-slate-400 hover:text-slate-700"
               >
                 <XCircle className="w-5 h-5" />
               </button>
@@ -1779,38 +1579,36 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
             <form onSubmit={handleChangePin} className="mt-4 space-y-4">
               <div>
-                <label className="block text-xs font-medium text-[#5A4D41] mb-1">
-                  नवीन सुरक्षा पिन टाका
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  New PIN
                 </label>
                 <input
                   type="password"
                   required
                   value={newPin}
                   onChange={(e) => setNewPin(e.target.value)}
-                  placeholder="उदा. 1951 किंवा नवा पिन"
-                  className="w-full px-3 py-2 text-sm bg-white border border-[#D5C9B8] rounded-lg focus:outline-none focus:border-[#8B2131]"
+                  placeholder="Enter new PIN"
+                  className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-slate-500"
                 />
               </div>
 
               {pinChangeMsg && (
-                <p className="text-xs text-emerald-700 font-medium">
-                  {pinChangeMsg}
-                </p>
+                <p className="text-xs text-emerald-700 font-medium">{pinChangeMsg}</p>
               )}
 
               <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
                   onClick={() => setIsPinModalOpen(false)}
-                  className="px-3 py-1.5 text-xs text-[#5A4D41] hover:bg-white rounded-lg border border-[#D5C9B8]"
+                  className="px-3 py-1.5 text-xs text-slate-600 hover:bg-slate-50 rounded-lg border border-slate-200"
                 >
-                  रद्द करा
+                  Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-1.5 text-xs font-bold text-white bg-[#3C0015] hover:bg-[#500018] rounded-lg shadow-xs"
+                  className="px-4 py-1.5 text-xs font-medium text-white bg-slate-900 hover:bg-slate-800 rounded-lg"
                 >
-                  पिन सेव्ह करा
+                  Save PIN
                 </button>
               </div>
             </form>

@@ -613,8 +613,8 @@ function detectExistingWatermarks(
       confidence,
       zoneLabel: zone.label,
       reason: isUncertain
-        ? 'संभाव्य लोगो/मजकूर आढळला — दागिन्याचा भाग नसल्याची खात्री करूनच काढा.'
-        : 'कोपऱ्यात बाह्य ब्रँड वॉटरमार्क / लोगो स्पष्ट आढळला.',
+        ? 'Possible logo or text detected — confirm it is not part of the jewellery or hallmark before removing.'
+        : 'External watermark or brand logo detected in margin corner.',
       isUncertain,
       // Never auto-remove uncertain regions; even confident ones await admin review
       selectedForRemoval: !isUncertain,
@@ -699,7 +699,7 @@ export async function analyzeProductImage(
       if (overlapPct > 0.28) {
         placementOverlapsJewellery = true;
         jewelleryCoverageWarning =
-          'वॉटरमार्क दागिन्याच्या मुख्य भागावर येत आहे — कृपया आकार कमी करा किंवा पोझिशन बदला.';
+          'Watermark overlaps primary jewellery details — reduce size or change position.';
       }
     }
 
