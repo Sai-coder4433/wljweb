@@ -135,7 +135,7 @@ export const AdminProductModal: React.FC<AdminProductModalProps> = ({
   const [localWatermark, setLocalWatermark] = useState<WatermarkSettings>(
     watermarkSettings || DEFAULT_WATERMARK_SETTINGS
   );
-  const [showWatermarkControls, setShowWatermarkControls] = useState(false);
+  const [showWatermarkControls, setShowWatermarkControls] = useState(true);
   const [savingWatermark, setSavingWatermark] = useState(false);
   const [wmSavedMsg, setWmSavedMsg] = useState('');
   const [saving, setSaving] = useState(false);
