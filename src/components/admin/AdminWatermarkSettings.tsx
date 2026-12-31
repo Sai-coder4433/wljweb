@@ -52,6 +52,7 @@ export const AdminWatermarkSettings: React.FC<AdminWatermarkSettingsProps> = ({
       const updatedDraft: WatermarkSettings = {
         ...draft,
         logoUrl: res.url,
+        logoDataUrl: res.compactDataUrl || '',
         logoName: res.name,
         logoWidth: res.width,
         logoHeight: res.height,
@@ -90,6 +91,7 @@ export const AdminWatermarkSettings: React.FC<AdminWatermarkSettingsProps> = ({
       const updated: WatermarkSettings = {
         ...draft,
         logoUrl: '',
+        logoDataUrl: '',
         logoName: '',
         enabled: false,
       };

@@ -21,6 +21,7 @@ const WATERMARK_LOGS_COLLECTION = 'watermark_processed_images';
 
 export const DEFAULT_WATERMARK_SETTINGS: WatermarkSettings = {
   logoUrl: '',
+  logoDataUrl: '',
   logoName: '',
   enabled: true,
   sizePercent: 18,
@@ -402,12 +403,15 @@ export function subscribeWatermarkSettings(
 }
 
 export async function saveWatermarkSettings(settings: WatermarkSettings): Promise<WatermarkSettings> {
-  if (settings.logoUrl && settings.logoUrl.length > 950000) {
+  if (settings.logoUrl && settings.logoUrl.length > 900000) {
     throw new Error('Logo image is too large for database storage. Please upload a smaller PNG (under 900 KB).');
   }
+  const safeLogoDataUrl =
+    settings.logoDataUrl && settings.logoDataUrl.length < 750000 ? settings.logoDataUrl : '';
   const payload: WatermarkSettings = {
     ...DEFAULT_WATERMARK_SETTINGS,
     ...settings,
+    logoDataUrl: safeLogoDataUrl,
     updatedAt: new Date().toISOString(),
   };
   cacheWatermarkSettings(payload);

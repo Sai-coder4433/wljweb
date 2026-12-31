@@ -206,6 +206,7 @@ export const WatermarkReviewModal: React.FC<WatermarkReviewModalProps> = ({
         ...settings,
         ...activeItem.localSettings,
         logoUrl: settings.logoUrl,
+        logoDataUrl: settings.logoDataUrl,
         logoName: settings.logoName,
         logoWidth: settings.logoWidth,
         logoHeight: settings.logoHeight,
@@ -284,13 +285,21 @@ export const WatermarkReviewModal: React.FC<WatermarkReviewModalProps> = ({
     if (item.status === 'approved' && item.savedUrl) return item.savedUrl;
 
     try {
+      if (!useOriginalInstead && !item.rendered) {
+        updateItem(idx, {
+          status: 'error',
+          errorMsg: 'Processed preview not ready. Click Regenerate Preview or Use Original.',
+        });
+        return null;
+      }
+
       updateItem(idx, { status: 'saving', errorMsg: undefined });
 
       let finalUrl = '';
-      if (useOriginalInstead || !item.rendered) {
+      if (useOriginalInstead) {
         const res = await uploadImageToStorage(item.file, folder);
         finalUrl = res.url;
-      } else {
+      } else if (item.rendered) {
         const uploadRes = await uploadProcessedBlobToStorage(item.rendered.blob, item.file.name, folder, {
           aspectRatio: item.rendered.aspectRatioLabel,
           oldWatermarkRemoved: String(item.rendered.oldWatermarkRemoved),
@@ -358,7 +367,26 @@ export const WatermarkReviewModal: React.FC<WatermarkReviewModalProps> = ({
     }
   };
 
-  const readyCount = items.filter((i) => i.status !== 'queued').length;
+  const updateLocalWatermarkSetting = (patch: Partial<WatermarkSettings>) => {
+    const nextSettings = { ...activeItem.localSettings, ...patch };
+    const updatedItem = { ...activeItem, localSettings: nextSettings };
+    updateItem(activeIndex, { localSettings: nextSettings });
+    // Trigger live preview regeneration
+    if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
+    debounceTimerRef.current = setTimeout(() => {
+      handleRegenerate(activeIndex, updatedItem);
+    }, 180);
+  };
+
+  const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
+    };
+  }, []);
+
+  const readyCount = items.filter((i) => i.status === 'ready' || i.status === 'approved').length;
   const approvedCount = items.filter((i) => i.status === 'approved').length;
 
   return (
@@ -711,10 +739,7 @@ export const WatermarkReviewModal: React.FC<WatermarkReviewModalProps> = ({
                   <button
                     key={pos.value}
                     type="button"
-                    onClick={() => {
-                      const nextSettings = { ...activeItem.localSettings, position: pos.value };
-                      updateItem(activeIndex, { localSettings: nextSettings });
-                    }}
+                    onClick={() => updateLocalWatermarkSetting({ position: pos.value })}
                     className={`py-1.5 px-1.5 rounded-md text-[11px] border cursor-pointer ${
                       activeItem.localSettings.position === pos.value
                         ? 'bg-slate-900 text-white border-slate-900 font-medium'
@@ -741,12 +766,7 @@ export const WatermarkReviewModal: React.FC<WatermarkReviewModalProps> = ({
                     max={45}
                     value={activeItem.localSettings.sizePercent}
                     onChange={(e) =>
-                      updateItem(activeIndex, {
-                        localSettings: {
-                          ...activeItem.localSettings,
-                          sizePercent: Number(e.target.value),
-                        },
-                      })
+                      updateLocalWatermarkSetting({ sizePercent: Number(e.target.value) })
                     }
                     className="w-full accent-slate-900 cursor-pointer"
                   />
@@ -765,12 +785,7 @@ export const WatermarkReviewModal: React.FC<WatermarkReviewModalProps> = ({
                     max={100}
                     value={activeItem.localSettings.opacity}
                     onChange={(e) =>
-                      updateItem(activeIndex, {
-                        localSettings: {
-                          ...activeItem.localSettings,
-                          opacity: Number(e.target.value),
-                        },
-                      })
+                      updateLocalWatermarkSetting({ opacity: Number(e.target.value) })
                     }
                     className="w-full accent-slate-900 cursor-pointer"
                   />
@@ -798,12 +813,7 @@ export const WatermarkReviewModal: React.FC<WatermarkReviewModalProps> = ({
                         max={95}
                         value={activeItem.localSettings.customX}
                         onChange={(e) =>
-                          updateItem(activeIndex, {
-                            localSettings: {
-                              ...activeItem.localSettings,
-                              customX: Number(e.target.value),
-                            },
-                          })
+                          updateLocalWatermarkSetting({ customX: Number(e.target.value) })
                         }
                         className="w-full accent-slate-900"
                       />
@@ -818,12 +828,7 @@ export const WatermarkReviewModal: React.FC<WatermarkReviewModalProps> = ({
                         max={95}
                         value={activeItem.localSettings.customY}
                         onChange={(e) =>
-                          updateItem(activeIndex, {
-                            localSettings: {
-                              ...activeItem.localSettings,
-                              customY: Number(e.target.value),
-                            },
-                          })
+                          updateLocalWatermarkSetting({ customY: Number(e.target.value) })
                         }
                         className="w-full accent-slate-900"
                       />
@@ -845,12 +850,7 @@ export const WatermarkReviewModal: React.FC<WatermarkReviewModalProps> = ({
                       max={25}
                       value={activeItem.localSettings.offsetX}
                       onChange={(e) =>
-                        updateItem(activeIndex, {
-                          localSettings: {
-                            ...activeItem.localSettings,
-                            offsetX: Number(e.target.value),
-                          },
-                        })
+                        updateLocalWatermarkSetting({ offsetX: Number(e.target.value) })
                       }
                       className="w-full accent-slate-900 cursor-pointer"
                     />
@@ -868,12 +868,7 @@ export const WatermarkReviewModal: React.FC<WatermarkReviewModalProps> = ({
                       max={25}
                       value={activeItem.localSettings.offsetY}
                       onChange={(e) =>
-                        updateItem(activeIndex, {
-                          localSettings: {
-                            ...activeItem.localSettings,
-                            offsetY: Number(e.target.value),
-                          },
-                        })
+                        updateLocalWatermarkSetting({ offsetY: Number(e.target.value) })
                       }
                       className="w-full accent-slate-900 cursor-pointer"
                     />
@@ -980,6 +975,8 @@ export const WatermarkReviewModal: React.FC<WatermarkReviewModalProps> = ({
                   activeItem.status === 'queued' ||
                   activeItem.status === 'regenerating' ||
                   activeItem.status === 'saving' ||
+                  activeItem.status === 'error' ||
+                  !activeItem.rendered ||
                   isBatchSaving
                 }
                 onClick={() => handleApproveCurrent(false)}

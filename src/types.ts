@@ -168,6 +168,7 @@ export type WatermarkPosition =
 
 export interface WatermarkSettings {
   logoUrl: string;
+  logoDataUrl?: string;
   logoName?: string;
   logoWidth?: number;
   logoHeight?: number;

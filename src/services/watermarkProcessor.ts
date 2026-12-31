@@ -289,13 +289,14 @@ async function detectOfficialLogoPresence(
   analysisData: ImageData,
   settings: WatermarkSettings
 ): Promise<OfficialLogoMatchResult> {
-  if (!settings.logoUrl || !settings.preventDuplicateLogo) {
+  const logoSrc = settings.logoDataUrl || settings.logoUrl;
+  if (!logoSrc || !settings.preventDuplicateLogo) {
     return { detected: false, confidence: 0, zoneLabel: '' };
   }
 
   let loadedLogo: { img: HTMLImageElement; objectUrlToRevoke?: string } | null = null;
   try {
-    loadedLogo = await loadImageElement(settings.logoUrl);
+    loadedLogo = await loadImageElement(logoSrc);
     const logoImg = loadedLogo.img;
     const w = analysisCanvas.width;
     const h = analysisCanvas.height;
@@ -1007,8 +1008,9 @@ export async function renderProcessedProductImage(
 
     // 2. Apply Saved Official Brand Logo Watermark
     let watermarkApplied = false;
-    if (applyOfficialLogo && settings.logoUrl) {
-      loadedLogo = await loadImageElement(settings.logoUrl);
+    const logoSrc = settings.logoDataUrl || settings.logoUrl;
+    if (applyOfficialLogo && logoSrc) {
+      loadedLogo = await loadImageElement(logoSrc);
       const logoImg = loadedLogo.img;
       const placement = computeWatermarkPlacement(
         width,

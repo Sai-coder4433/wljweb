@@ -3,6 +3,7 @@ import { storage } from './firebase';
 
 export interface UploadResult {
   url: string;
+  compactDataUrl?: string;
   isCloudStorage: boolean;
   storagePath?: string;
   name: string;
@@ -262,6 +263,7 @@ export async function uploadMasterLogoToStorage(file: File): Promise<UploadResul
 
     return {
       url: downloadUrl,
+      compactDataUrl: fallbackDataUrl,
       isCloudStorage: true,
       storagePath,
       name: file.name,
@@ -273,6 +275,7 @@ export async function uploadMasterLogoToStorage(file: File): Promise<UploadResul
     console.warn('Master logo Storage upload failed, using compact transparent fallback:', err?.message);
     return {
       url: fallbackDataUrl,
+      compactDataUrl: fallbackDataUrl,
       isCloudStorage: false,
       name: file.name,
       sizeKb,
