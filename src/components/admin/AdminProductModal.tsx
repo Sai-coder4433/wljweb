@@ -21,6 +21,7 @@ import {
   saveWatermarkSettings,
 } from '../../services/firestoreDataService';
 import { GalleryImagePicker } from './GalleryImagePicker';
+import { WatermarkReviewModal } from './WatermarkReviewModal';
 
 interface AdminProductModalProps {
   product?: Product | null;
@@ -136,6 +137,7 @@ export const AdminProductModal: React.FC<AdminProductModalProps> = ({
     watermarkSettings || DEFAULT_WATERMARK_SETTINGS
   );
   const [showWatermarkControls, setShowWatermarkControls] = useState(true);
+  const [isApplyingToExisting, setIsApplyingToExisting] = useState(false);
   const [savingWatermark, setSavingWatermark] = useState(false);
   const [wmSavedMsg, setWmSavedMsg] = useState('');
   const [saving, setSaving] = useState(false);
@@ -314,10 +316,10 @@ export const AdminProductModal: React.FC<AdminProductModalProps> = ({
                 </button>
 
                 <div className="flex items-center gap-2">
-                  {localWatermark.logoUrl ? (
+                  {(localWatermark.logoDataUrl || localWatermark.logoUrl) ? (
                     <div className="flex items-center gap-1.5 px-2 py-1 rounded-md bg-slate-50 border border-slate-200">
                       <img
-                        src={localWatermark.logoUrl}
+                        src={localWatermark.logoDataUrl || localWatermark.logoUrl}
                         alt="Logo"
                         className="w-4 h-4 object-contain"
                       />
@@ -551,7 +553,7 @@ export const AdminProductModal: React.FC<AdminProductModalProps> = ({
                       </div>
                     )}
 
-                    <div className="flex items-center gap-3 pt-1">
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
                       <button
                         type="button"
                         onClick={handleSaveWatermarkDefaults}
@@ -565,6 +567,20 @@ export const AdminProductModal: React.FC<AdminProductModalProps> = ({
                         )}
                         Save Watermark Defaults
                       </button>
+
+                      {formData.images &&
+                        formData.images.length > 0 &&
+                        (localWatermark.logoDataUrl || localWatermark.logoUrl) && (
+                          <button
+                            type="button"
+                            onClick={() => setIsApplyingToExisting(true)}
+                            className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium flex items-center gap-1.5 cursor-pointer"
+                          >
+                            <Stamp className="w-3.5 h-3.5" />
+                            Apply Watermark to Current Photo(s)
+                          </button>
+                        )}
+
                       {wmSavedMsg && (
                         <span className="text-[11px] text-emerald-700 font-medium flex items-center gap-1">
                           <CheckCircle2 className="w-3.5 h-3.5" />
@@ -585,15 +601,20 @@ export const AdminProductModal: React.FC<AdminProductModalProps> = ({
                         alt="Watermark Preview"
                         className="w-full h-full object-cover"
                       />
-                      {localWatermark.enabled && localWatermark.logoUrl && (
+                      {/* Dashed 4:5 Card Safe Zone Guide */}
+                      <div
+                        className="absolute inset-x-0 inset-y-[15%] border-y border-dashed border-white/40 pointer-events-none"
+                        title="Area visible on 4:5 product cards"
+                      />
+                      {localWatermark.enabled && (localWatermark.logoDataUrl || localWatermark.logoUrl) && (
                         <img
-                          src={localWatermark.logoUrl}
+                          src={localWatermark.logoDataUrl || localWatermark.logoUrl}
                           alt="Watermark"
                           style={getMiniPreviewStyle()}
                           className="object-contain"
                         />
                       )}
-                      {!localWatermark.logoUrl && (
+                      {!(localWatermark.logoDataUrl || localWatermark.logoUrl) && (
                         <div className="absolute inset-0 bg-black/50 flex items-center justify-center p-2 text-center">
                           <span className="text-[10px] text-white flex items-center gap-1">
                             <Stamp className="w-3 h-3" />
@@ -602,7 +623,9 @@ export const AdminProductModal: React.FC<AdminProductModalProps> = ({
                         </div>
                       )}
                     </div>
-                    <span className="text-[10px] text-slate-500 mt-1">9:16 Live Preview</span>
+                    <span className="text-[10px] text-slate-500 mt-1 text-center">
+                      9:16 Live Preview (dashed = 4:5 card view)
+                    </span>
                   </div>
                 </div>
               )}
@@ -918,6 +941,31 @@ export const AdminProductModal: React.FC<AdminProductModalProps> = ({
           </div>
         </form>
       </div>
+
+      {/* Review & Apply Watermark to Existing Product Photos */}
+      <WatermarkReviewModal
+        isOpen={isApplyingToExisting}
+        files={[]}
+        existingUrls={formData.images || []}
+        settings={localWatermark}
+        folder="products"
+        onSettingsSaved={(updated) => {
+          setLocalWatermark(updated);
+          if (onWatermarkSettingsUpdated) onWatermarkSettingsUpdated(updated);
+        }}
+        onCancel={() => setIsApplyingToExisting(false)}
+        onComplete={(approvedUrls) => {
+          if (approvedUrls.length > 0) {
+            setFormData((prev) => ({
+              ...prev,
+              images: approvedUrls,
+              image: approvedUrls[0],
+            }));
+            setWmSavedMsg('Watermark applied to product photo(s). Click Save Product to publish!');
+          }
+          setIsApplyingToExisting(false);
+        }}
+      />
     </div>
   );
 };

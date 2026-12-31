@@ -21,15 +21,21 @@ import {
   DetectedWatermarkRegion,
   WatermarkAnalysisResult,
   RenderedImageResult,
-  processBatchImagesInBackground,
+  analyzeProductImage,
   renderProcessedProductImage,
 } from '../../services/watermarkProcessor';
 import { uploadImageToStorage, uploadProcessedBlobToStorage } from '../../services/storageService';
 import { saveProcessedWatermarkRecord, saveWatermarkSettings } from '../../services/firestoreDataService';
 
+export type ReviewInputSource =
+  | { kind: 'file'; file: File }
+  | { kind: 'url'; url: string; name: string };
+
 export interface WatermarkReviewItemState {
   id: string;
-  file: File;
+  source: File | string;
+  fileName: string;
+  file?: File;
   status: 'queued' | 'ready' | 'regenerating' | 'saving' | 'approved' | 'error';
   originalUrl: string;
   analysis?: WatermarkAnalysisResult;
@@ -44,6 +50,7 @@ export interface WatermarkReviewItemState {
 interface WatermarkReviewModalProps {
   isOpen: boolean;
   files: File[];
+  existingUrls?: string[];
   settings: WatermarkSettings;
   folder?: string;
   onSettingsSaved?: (updated: WatermarkSettings) => void;
@@ -64,6 +71,7 @@ const POSITION_OPTIONS: Array<{ value: WatermarkPosition; label: string }> = [
 export const WatermarkReviewModal: React.FC<WatermarkReviewModalProps> = ({
   isOpen,
   files,
+  existingUrls = [],
   settings,
   folder = 'products',
   onSettingsSaved,
@@ -92,18 +100,41 @@ export const WatermarkReviewModal: React.FC<WatermarkReviewModalProps> = ({
     };
   }, []);
 
-  useEffect(() => {
-    if (!isOpen || files.length === 0) return;
+  const filesKey = files.map((f) => `${f.name}:${f.size}:${f.lastModified}`).join('|');
+  const existingUrlsKey = existingUrls.map((u) => u.slice(0, 60) + ':' + u.length).join('|');
 
-    const initialItems: WatermarkReviewItemState[] = files.map((file, idx) => ({
-      id: `wm-item-${Date.now()}-${idx}`,
-      file,
-      status: 'queued',
-      originalUrl: URL.createObjectURL(file),
-      regions: [],
-      applyOfficialLogo: settings.enabled && !!settings.logoUrl,
-      localSettings: { ...settings },
-    }));
+  useEffect(() => {
+    const hasInputs = files.length > 0 || existingUrls.length > 0;
+    if (!isOpen || !hasInputs) return;
+
+    const objectUrlsToRevoke: string[] = [];
+    const initialItems: WatermarkReviewItemState[] =
+      files.length > 0
+        ? files.map((file, idx) => {
+            const objUrl = URL.createObjectURL(file);
+            objectUrlsToRevoke.push(objUrl);
+            return {
+              id: `wm-item-${Date.now()}-${idx}`,
+              source: file,
+              fileName: file.name,
+              file,
+              status: 'queued',
+              originalUrl: objUrl,
+              regions: [],
+              applyOfficialLogo: settings.enabled && !!(settings.logoDataUrl || settings.logoUrl),
+              localSettings: { ...settings },
+            };
+          })
+        : existingUrls.map((url, idx) => ({
+            id: `wm-item-${Date.now()}-${idx}`,
+            source: url,
+            fileName: `product_image_${idx + 1}.webp`,
+            status: 'queued',
+            originalUrl: url,
+            regions: [],
+            applyOfficialLogo: settings.enabled && !!(settings.logoDataUrl || settings.logoUrl),
+            localSettings: { ...settings },
+          }));
 
     setItems(initialItems);
     setActiveIndex(0);
@@ -111,49 +142,60 @@ export const WatermarkReviewModal: React.FC<WatermarkReviewModalProps> = ({
 
     let cancelled = false;
 
-    processBatchImagesInBackground(
-      initialItems.map((it) => ({ id: it.id, file: it.file })),
-      settings,
-      (idx, output) => {
-        if (cancelled || !isMountedRef.current) return;
-        setItems((prev) =>
-          prev.map((item, i) =>
-            i === idx
-              ? {
-                  ...item,
-                  status: 'ready',
-                  analysis: output.analysis,
-                  rendered: output.rendered,
-                  regions: output.analysis.detectedRegions,
-                  applyOfficialLogo: output.applyOfficialLogo,
-                }
-              : item
-          )
-        );
-      },
-      (idx, _file, error) => {
-        if (cancelled || !isMountedRef.current) return;
-        setItems((prev) =>
-          prev.map((item, i) =>
-            i === idx
-              ? {
-                  ...item,
-                  status: 'error',
-                  errorMsg: error.message || 'Processing failed',
-                }
-              : item
-          )
-        );
+    (async () => {
+      for (let i = 0; i < initialItems.length; i++) {
+        if (cancelled || !isMountedRef.current) break;
+        const it = initialItems[i];
+        try {
+          const analysis = await analyzeProductImage(it.source, settings);
+          if (cancelled || !isMountedRef.current) break;
+          const shouldApplyLogo =
+            settings.enabled &&
+            !!(settings.logoDataUrl || settings.logoUrl) &&
+            !(settings.preventDuplicateLogo && analysis.officialLogoMatch.detected);
+
+          const rendered = await renderProcessedProductImage(it.source, {
+            settings,
+            regionsToRemove: analysis.detectedRegions,
+            applyOfficialLogo: shouldApplyLogo,
+          });
+          if (cancelled || !isMountedRef.current) break;
+          setItems((prev) =>
+            prev.map((item, idx) =>
+              idx === i
+                ? {
+                    ...item,
+                    status: 'ready',
+                    analysis,
+                    rendered,
+                    regions: analysis.detectedRegions,
+                    applyOfficialLogo: shouldApplyLogo,
+                  }
+                : item
+            )
+          );
+        } catch (err: any) {
+          if (cancelled || !isMountedRef.current) break;
+          const rawMsg = err?.message || 'Processing failed';
+          const friendlyMsg =
+            typeof it.source === 'string' && !it.source.startsWith('data:')
+              ? 'This cloud image cannot be edited directly in browser due to Storage CORS. Please re-upload the photo from your device.'
+              : rawMsg;
+          setItems((prev) =>
+            prev.map((item, idx) =>
+              idx === i ? { ...item, status: 'error', errorMsg: friendlyMsg } : item
+            )
+          );
+        }
+        await new Promise((r) => setTimeout(r, 0));
       }
-    );
+    })();
 
     return () => {
       cancelled = true;
-      initialItems.forEach((it) => {
-        URL.revokeObjectURL(it.originalUrl);
-      });
+      objectUrlsToRevoke.forEach((u) => URL.revokeObjectURL(u));
     };
-  }, [isOpen, files]);
+  }, [isOpen, filesKey, existingUrlsKey]);
 
   if (!isOpen || items.length === 0) return null;
 
@@ -181,7 +223,7 @@ export const WatermarkReviewModal: React.FC<WatermarkReviewModalProps> = ({
 
     try {
       updateItem(idx, { status: 'regenerating', errorMsg: undefined });
-      const rendered = await renderProcessedProductImage(target.file, {
+      const rendered = await renderProcessedProductImage(target.source, {
         settings: target.localSettings,
         regionsToRemove: target.regions,
         applyOfficialLogo: target.applyOfficialLogo,
@@ -297,10 +339,14 @@ export const WatermarkReviewModal: React.FC<WatermarkReviewModalProps> = ({
 
       let finalUrl = '';
       if (useOriginalInstead) {
-        const res = await uploadImageToStorage(item.file, folder);
-        finalUrl = res.url;
+        if (item.file) {
+          const res = await uploadImageToStorage(item.file, folder);
+          finalUrl = res.url;
+        } else {
+          finalUrl = item.originalUrl;
+        }
       } else if (item.rendered) {
-        const uploadRes = await uploadProcessedBlobToStorage(item.rendered.blob, item.file.name, folder, {
+        const uploadRes = await uploadProcessedBlobToStorage(item.rendered.blob, item.fileName, folder, {
           aspectRatio: item.rendered.aspectRatioLabel,
           oldWatermarkRemoved: String(item.rendered.oldWatermarkRemoved),
           watermarkApplied: String(item.rendered.watermarkApplied),
@@ -309,7 +355,7 @@ export const WatermarkReviewModal: React.FC<WatermarkReviewModalProps> = ({
 
         saveProcessedWatermarkRecord({
           id: `wm_${Date.now()}_${idx}`,
-          originalName: item.file.name,
+          originalName: item.fileName,
           processedUrl: uploadRes.url,
           storagePath: uploadRes.storagePath,
           width: item.rendered.width,
@@ -431,11 +477,11 @@ export const WatermarkReviewModal: React.FC<WatermarkReviewModalProps> = ({
               >
                 <img
                   src={it.rendered?.previewUrl || it.originalUrl}
-                  alt={it.file.name}
+                  alt={it.fileName}
                   className="w-7 h-9 rounded object-cover border border-slate-200"
                 />
                 <div className="max-w-[110px]">
-                  <div className="text-[11px] font-medium truncate">{it.file.name}</div>
+                  <div className="text-[11px] font-medium truncate">{it.fileName}</div>
                   <div className="text-[10px] opacity-80 flex items-center gap-1">
                     {it.status === 'queued' && (
                       <>

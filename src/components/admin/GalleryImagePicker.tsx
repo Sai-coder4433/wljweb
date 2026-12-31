@@ -70,7 +70,7 @@ export const GalleryImagePicker: React.FC<GalleryImagePickerProps> = ({
     Boolean(enableWatermarkProcessing) &&
     Boolean(watermarkSettings) &&
     Boolean(watermarkSettings?.enabled) &&
-    Boolean(watermarkSettings?.logoUrl);
+    Boolean(watermarkSettings?.logoUrl || watermarkSettings?.logoDataUrl);
 
   const processFiles = async (files: File[]) => {
     setErrorMsg('');
