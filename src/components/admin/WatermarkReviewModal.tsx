@@ -92,11 +92,13 @@ export const WatermarkReviewModal: React.FC<WatermarkReviewModalProps> = ({
   const originalBoxRef = useRef<HTMLDivElement | null>(null);
   const processedBoxRef = useRef<HTMLDivElement | null>(null);
   const isMountedRef = useRef(true);
+  const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     isMountedRef.current = true;
     return () => {
       isMountedRef.current = false;
+      if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
     };
   }, []);
 
@@ -423,14 +425,6 @@ export const WatermarkReviewModal: React.FC<WatermarkReviewModalProps> = ({
       handleRegenerate(activeIndex, updatedItem);
     }, 180);
   };
-
-  const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
-    };
-  }, []);
 
   const readyCount = items.filter((i) => i.status === 'ready' || i.status === 'approved').length;
   const approvedCount = items.filter((i) => i.status === 'approved').length;

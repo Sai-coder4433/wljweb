@@ -15,8 +15,6 @@ export const AdminRatesModal: React.FC<AdminRatesModalProps> = ({
   onClose,
   onSave,
 }) => {
-  if (!isOpen) return null;
-
   const [gold24K, setGold24K] = useState(rates.gold24K_10g || 76850);
   const [gold22K, setGold22K] = useState(
     rates.gold22K_10g || Math.round((rates.gold24K_10g || 76850) * 0.916)
@@ -27,6 +25,8 @@ export const AdminRatesModal: React.FC<AdminRatesModalProps> = ({
   const [silver1kg, setSilver1kg] = useState(rates.silver1kg || 94800);
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+
+  if (!isOpen) return null;
 
   const handle24KChange = (val: number) => {
     setGold24K(val);

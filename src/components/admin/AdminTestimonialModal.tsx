@@ -15,8 +15,6 @@ export const AdminTestimonialModal: React.FC<AdminTestimonialModalProps> = ({
   onClose,
   onSave,
 }) => {
-  if (!isOpen) return null;
-
   const isEditing = !!testimonial;
 
   const [formData, setFormData] = useState<Partial<Testimonial>>(() => {
@@ -39,6 +37,8 @@ export const AdminTestimonialModal: React.FC<AdminTestimonialModalProps> = ({
 
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+
+  if (!isOpen) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

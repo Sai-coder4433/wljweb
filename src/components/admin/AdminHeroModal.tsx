@@ -16,8 +16,6 @@ export const AdminHeroModal: React.FC<AdminHeroModalProps> = ({
   onClose,
   onSave,
 }) => {
-  if (!isOpen) return null;
-
   const isEditing = !!slide;
 
   const [formData, setFormData] = useState<Partial<HeroSlide>>(() => {
@@ -42,6 +40,8 @@ export const AdminHeroModal: React.FC<AdminHeroModalProps> = ({
 
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+
+  if (!isOpen) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
